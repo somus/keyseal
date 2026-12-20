@@ -17,10 +17,10 @@
     "test": "bun test"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.4",
-    "@types/node": "^26.6.6",
-    "oxfmt": "^0.78.0",
-    "oxlint": "^1.93.0",
+    "@types/bun": "^1.4.5",
+    "@types/node": "^26.6.12",
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0",
     "typescript": "^7.0.2"
   },
   "packageManager": "bun@1.4.4"

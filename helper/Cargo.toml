@@ -42,8 +42,8 @@ sha2 = "0.11.1"
 # The update manifest's RFC 3339 expiry.
 time = { version = "0.3.55", default-features = false, features = ["parsing"] }
 # The resolver hook used for the origin checks is in ureq::unversioned, outside semver.
-ureq = { version = "=3.5.2", features = ["json", "platform-verifier"] }
+ureq = { version = "=3.6.0", features = ["json", "platform-verifier"] }
 url = "2.5.8"
-windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
+windows = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
 x509-parser = "0.18.1"
 zeroize = { version = "1.9.1", features = ["serde"] }

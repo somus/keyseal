@@ -766,7 +766,7 @@ mod tests {
     use keyseal_core::token::TokenSummary;
 
     use crate::views::testing::{
-        DIGEST, block, certificate, handle, job, open_windows, pass_input_delay, probe, setup,
+        DIGEST, block, certificate, job, open_windows, pass_input_delay, probe, request, setup,
         temp_dir,
     };
 
@@ -780,7 +780,7 @@ mod tests {
     #[gpui_kit::test]
     fn a_long_list_of_certificates_stays_below_the_job(cx: &mut TestAppContext) {
         let mut windows = setup(cx);
-        handle(
+        request(
             &mut windows,
             Request::Job {
                 job: job(),
@@ -810,7 +810,7 @@ mod tests {
     #[gpui_kit::test]
     fn a_job_that_fits_does_not_scroll(cx: &mut TestAppContext) {
         let mut windows = setup(cx);
-        handle(
+        request(
             &mut windows,
             Request::Job {
                 job: job(),
@@ -837,7 +837,7 @@ mod tests {
     #[gpui_kit::test]
     fn the_scrollbar_stops_above_the_pin_field(cx: &mut TestAppContext) {
         let mut windows = setup(cx);
-        handle(
+        request(
             &mut windows,
             Request::Job {
                 job: job(),
@@ -882,7 +882,7 @@ mod tests {
             ..certificate("ASHA RAO")
         };
         let (reply, answer) = mpsc::channel();
-        handle(
+        request(
             &mut windows,
             Request::Job {
                 job: job(),
@@ -924,7 +924,7 @@ mod tests {
             names: names.iter().map(|name| name.to_string()).collect(),
         };
         let (reply, answer) = mpsc::channel();
-        handle(
+        request(
             &mut windows,
             Request::Job {
                 job: job(),
@@ -969,7 +969,7 @@ mod tests {
         .unwrap();
         assert_eq!(answer.recv(), Ok(Some(1)));
 
-        handle(
+        request(
             &mut windows,
             Request::Job {
                 job: job(),
@@ -1000,7 +1000,7 @@ mod tests {
         batch.documents.push("Annexure".into());
         for (job, text) in [(job(), strings::PIN_PAD), (batch, strings::PIN_PAD_BATCH)] {
             let digests = job.documents.iter().map(|_| DIGEST.into()).collect();
-            handle(
+            request(
                 &mut windows,
                 Request::Job {
                     job,
@@ -1030,7 +1030,7 @@ mod tests {
     fn job_window_runs_every_stage(cx: &mut TestAppContext) {
         let mut windows = setup(cx);
         let (reply, answer) = mpsc::channel();
-        handle(
+        request(
             &mut windows,
             Request::Job {
                 job: job(),
@@ -1086,7 +1086,7 @@ mod tests {
         assert_eq!(answer.recv().unwrap().unwrap().as_str(), "1234");
 
         let (reply, answer) = mpsc::channel();
-        handle(
+        request(
             &mut windows,
             Request::Job {
                 job: job(),
@@ -1113,7 +1113,7 @@ mod tests {
         assert_eq!(answer.recv(), Ok(true));
 
         let (reply, answer) = mpsc::channel();
-        handle(
+        request(
             &mut windows,
             Request::Job {
                 job: job(),
@@ -1136,7 +1136,7 @@ mod tests {
         assert_eq!(answer.recv(), Ok(Some(0)));
 
         let (reply, answer) = mpsc::channel();
-        handle(
+        request(
             &mut windows,
             Request::Job {
                 job: job(),
@@ -1179,7 +1179,7 @@ mod tests {
             },
         };
         let (reply, answer) = mpsc::channel();
-        handle(&mut windows, pin(false, None, reply), cx);
+        request(&mut windows, pin(false, None, reply), cx);
         let handle = open_windows(cx)[0];
         pass_input_delay(cx);
         cx.update_window(handle, |_, window, cx| {
@@ -1192,7 +1192,7 @@ mod tests {
         assert_eq!(answer.recv().unwrap().unwrap().as_str(), "0000");
 
         let (reply, answer) = mpsc::channel();
-        handle(
+        request(
             &mut windows,
             pin(true, Some(strings::PIN_FINAL_TRY), reply),
             cx,
@@ -1224,7 +1224,7 @@ mod tests {
     fn enter_never_confirms_a_first_window(cx: &mut TestAppContext) {
         let mut windows = setup(cx);
         let (reply, answer) = mpsc::channel();
-        handle(
+        request(
             &mut windows,
             Request::Job {
                 job: job(),
@@ -1250,7 +1250,7 @@ mod tests {
         // The next job.
         cx.update(|cx| windows.close_all(cx));
         let (reply, answer) = mpsc::channel();
-        handle(
+        request(
             &mut windows,
             Request::Job {
                 job: job(),
@@ -1286,7 +1286,7 @@ mod tests {
         assert!(Preferences::load(&dir).always_show_details);
 
         let (reply, _answer) = mpsc::channel();
-        handle(
+        request(
             &mut windows,
             Request::Job {
                 job: job(),
@@ -1332,7 +1332,7 @@ mod tests {
         batch.documents[1] = "Minutes".into();
         let digests: Vec<String> = (0..20).map(|n| format!("{n:02}{}", &DIGEST[2..])).collect();
         let (reply, answer) = mpsc::channel();
-        handle(
+        request(
             &mut windows,
             Request::Job {
                 job: batch.clone(),
@@ -1380,7 +1380,7 @@ mod tests {
 
         // The login-first PIN prompt lists the titles before any digest.
         let (reply, _answer) = mpsc::channel();
-        handle(
+        request(
             &mut windows,
             Request::Job {
                 job: batch.clone(),
@@ -1421,7 +1421,7 @@ mod tests {
             job,
             stage: Stage::Progress(step),
         };
-        handle(&mut windows, progress(unclaimed, Step::Connecting), cx);
+        request(&mut windows, progress(unclaimed, Step::Connecting), cx);
         let handle = open_windows(cx)[0];
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
@@ -1437,7 +1437,7 @@ mod tests {
         })
         .unwrap();
 
-        handle(&mut windows, progress(job(), Step::CheckingCertificate), cx);
+        request(&mut windows, progress(job(), Step::CheckingCertificate), cx);
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             assert_eq!(
@@ -1452,7 +1452,7 @@ mod tests {
         .unwrap();
 
         let (reply, answer) = mpsc::channel();
-        handle(
+        request(
             &mut windows,
             Request::Job {
                 job: job(),
@@ -1503,7 +1503,7 @@ mod tests {
         };
 
         let cancelled = windows.job_closed();
-        handle(
+        request(
             &mut windows,
             Request::Job {
                 job: job(),
@@ -1522,7 +1522,7 @@ mod tests {
         assert!(cancelled.load(std::sync::atomic::Ordering::Relaxed));
         // The flow's next prompt answers Cancel without a window.
         let (reply, answer) = mpsc::channel();
-        handle(&mut windows, pin(reply), cx);
+        request(&mut windows, pin(reply), cx);
         assert_eq!(answer.recv(), Err(mpsc::RecvError));
         assert!(open_windows(cx).is_empty());
 
@@ -1531,7 +1531,7 @@ mod tests {
         let cancelled = windows.job_closed();
         assert!(!cancelled.load(std::sync::atomic::Ordering::Relaxed));
         let (reply, answer) = mpsc::channel();
-        handle(&mut windows, pin(reply), cx);
+        request(&mut windows, pin(reply), cx);
         let handle = open_windows(cx)[0];
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);

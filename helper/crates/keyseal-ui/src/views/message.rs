@@ -147,7 +147,7 @@ mod tests {
     use gpui_kit::test::TestWindowExt;
     use gpui_kit::{AppContext, TestAppContext, VisualTestContext};
 
-    use crate::views::testing::{certificate, handle, job, open_windows, probe, setup, temp_dir};
+    use crate::views::testing::{certificate, job, open_windows, probe, request, setup, temp_dir};
 
     use super::MessageKind;
     use crate::bridge::{Request, Stage};
@@ -158,7 +158,7 @@ mod tests {
     #[gpui_kit::test]
     fn the_scrollbar_covers_the_message_only(cx: &mut TestAppContext) {
         let mut windows = setup(cx);
-        handle(
+        request(
             &mut windows,
             Request::Message {
                 kind: MessageKind::Error,
@@ -183,7 +183,7 @@ mod tests {
     fn error_window_replaces_the_job_window(cx: &mut TestAppContext) {
         let mut windows = setup(cx);
         let (reply, _answer) = mpsc::channel();
-        handle(
+        request(
             &mut windows,
             Request::Job {
                 job: job(),
@@ -199,7 +199,7 @@ mod tests {
             keyseal_core::modules::NO_DRIVER
         );
         let (reply, answer) = mpsc::channel();
-        handle(
+        request(
             &mut windows,
             Request::Message {
                 kind: MessageKind::Error,
@@ -257,7 +257,7 @@ mod tests {
             ),
             ("The token was removed.".to_owned(), false),
         ] {
-            handle(
+            request(
                 &mut windows,
                 Request::Message {
                     kind: MessageKind::Error,

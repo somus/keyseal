@@ -104,7 +104,7 @@ mod tests {
     use gpui_kit::test::TestWindowExt;
     use gpui_kit::{AppContext, TestAppContext};
 
-    use crate::views::testing::{handle, open_windows, pass_input_delay, setup};
+    use crate::views::testing::{open_windows, pass_input_delay, request, setup};
 
     use crate::bridge::Request;
 
@@ -112,7 +112,7 @@ mod tests {
     fn trust_prompt_buttons_fit_the_window(cx: &mut TestAppContext) {
         let mut windows = setup(cx);
         for insecure in [false, true] {
-            handle(
+            request(
                 &mut windows,
                 Request::Trust {
                     host: "localhost:3000".into(),
@@ -141,7 +141,7 @@ mod tests {
     fn trust_prompt_shows_the_host_and_answers(cx: &mut TestAppContext) {
         let mut windows = setup(cx);
         let (reply, answer) = mpsc::channel();
-        handle(
+        request(
             &mut windows,
             Request::Trust {
                 host: "localhost:3000".into(),
@@ -163,7 +163,7 @@ mod tests {
         assert_eq!(answer.recv(), Ok(false));
 
         let (reply, answer) = mpsc::channel();
-        handle(
+        request(
             &mut windows,
             Request::Trust {
                 host: "dash.example.org".into(),

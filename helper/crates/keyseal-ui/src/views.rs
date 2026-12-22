@@ -263,7 +263,7 @@ mod tests {
     use gpui_kit::{AppContext, TestAppContext};
 
     use crate::views::testing::{
-        block, certificate, handle, job, open_windows, pass_input_delay, setup,
+        block, certificate, job, open_windows, pass_input_delay, request, setup,
     };
 
     use crate::bridge::{Request, Stage};
@@ -274,7 +274,7 @@ mod tests {
         let mut windows = setup(cx);
         let brand = gpui_kit::Hsla::from(gpui_kit::rgb(0x1f6feb));
         let primary = |cx: &TestAppContext| cx.update(|cx| cx.theme().primary);
-        handle(
+        request(
             &mut windows,
             Request::Job {
                 job: job(),
@@ -283,7 +283,7 @@ mod tests {
             cx,
         );
         assert_eq!(primary(cx), brand);
-        handle(
+        request(
             &mut windows,
             Request::Trust {
                 host: "dash.example.org".into(),
@@ -307,7 +307,7 @@ mod tests {
             job,
             stage: Stage::Busy,
         };
-        handle(&mut windows, busy(job()), cx);
+        request(&mut windows, busy(job()), cx);
         // Glass where the platform and the system's settings allow it.
         let glass = !opaque(cx);
         assert_eq!(
@@ -318,15 +318,15 @@ mod tests {
 
         let mut opaque_job = job();
         opaque_job.brand.as_mut().unwrap().translucent = false;
-        handle(&mut windows, busy(opaque_job), cx);
+        request(&mut windows, busy(opaque_job), cx);
         assert!(opaque(cx));
         cx.update(|cx| windows.close_all(cx));
-        handle(&mut windows, busy(job()), cx);
+        request(&mut windows, busy(job()), cx);
         assert_eq!(!opaque(cx), glass);
         cx.update(|cx| windows.close_all(cx));
 
         cx.update(|cx| crate::native::set_translucent_windows(false, cx));
-        handle(&mut windows, busy(job()), cx);
+        request(&mut windows, busy(job()), cx);
         assert!(opaque(cx));
     }
 
@@ -344,7 +344,7 @@ mod tests {
             },
         };
         let (reply, _first) = mpsc::channel();
-        handle(&mut windows, choose(reply), cx);
+        request(&mut windows, choose(reply), cx);
         block(windows.busy(&mut cx.to_async()), cx);
         let open = open_windows(cx);
         assert_eq!(open.len(), 2);
@@ -355,7 +355,7 @@ mod tests {
         assert!(open_windows(cx).is_empty());
 
         let (reply, answer) = mpsc::channel();
-        handle(&mut windows, choose(reply), cx);
+        request(&mut windows, choose(reply), cx);
         let open = open_windows(cx);
         assert_eq!(open.len(), 1);
         pass_input_delay(cx);

@@ -54,7 +54,7 @@ pub(super) fn block<R>(future: impl Future<Output = R>, cx: &TestAppContext) -> 
     cx.foreground_executor().block_test(future)
 }
 
-pub(super) fn handle(windows: &mut Windows, request: Request, cx: &TestAppContext) {
+pub(super) fn request(windows: &mut Windows, request: Request, cx: &TestAppContext) {
     block(windows.handle(request, &mut cx.to_async()), cx)
 }
 

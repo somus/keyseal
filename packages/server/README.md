@@ -1,6 +1,8 @@
 # @keyseal/server
 
-Server side of the KeySeal job protocol ([spec/protocol-v1.md](../../spec/protocol-v1.md)), written against the Fetch API `Request` and `Response`, and tested on Bun and Node 22+. Cloudflare Workers is untested and suits small documents at most: the server holds a job's PDFs in memory, as bytes and as base64 JSON, so a 25 MiB document needs several times its size, more than a Workers isolate's 128 MB. It serves the manifest and the job endpoint the helper talks to, creates jobs, and calls the signing service in [`service/`](../../service). You supply an adapter for job storage, blobs and the completion callback.
+Server side of the KeySeal job protocol ([spec/protocol-v1.md](../../spec/protocol-v1.md)). It serves the manifest and the job endpoint the helper talks to, creates jobs, and calls the signing service in [`service/`](../../service). You supply an adapter for job storage, blobs and the completion callback.
+
+It is written against the Fetch API `Request` and `Response`, and tested on Bun and Node 22+. Cloudflare Workers is untested and suits small documents at most. The server holds a job's PDFs in memory, as bytes and as base64 JSON, so a 25 MiB document needs several times its size. That is more than a Workers isolate's 128 MB.
 
 This README is the package's API reference. [docs/integrating.md](../../docs/integrating.md) walks through an integration step by step, and [docs/production.md](../../docs/production.md) covers deployment, failures and upgrades.
 
@@ -81,27 +83,63 @@ const status = await keyseal.status(id); // { state, message?, kind, reference, 
 
 `title`, `signer`, `branding.name` and failure messages are measured in Unicode code points.
 
-The `KeySeal` object:
+## The KeySeal object
 
-- `handle(request)` answers `GET /.well-known/keyseal.json` and the job endpoint under `basePath`, and 404 for anything else. The helper calls these routes without your session, so they authenticate by the job token alone; route them outside your own authentication. An error from the adapter, or any other unexpected error, is logged as `keyseal: job request failed` with the error, which names the job by its id and never by its token, and answered 500.
+The `KeySeal` object has these methods:
+
+- `handle(request)` answers `GET /.well-known/keyseal.json` and the job endpoint under `basePath`, and 404 for anything else. The helper calls these routes without your session, so they authenticate by the job token alone; route them outside your own authentication. An error from the adapter, or any other unexpected error, is logged as `keyseal: job request failed` with the error, and answered 500. The error names the job by its id and never by its token.
 - `createSignJob(input)` and `createEnrolJob(input)` create jobs ([Jobs](#jobs)).
-- `status(id)` returns `null` for a malformed or unknown id, and otherwise `{ state, message?, kind, reference, expiresAt }`. `state` is `expired` from the moment the job's 15 minutes are up, whether or not the adapter has recorded it, and `message`, present when the job failed or expired, is written for the user. `{ state, message }` is the shape `@keyseal/browser` expects (spec Appendix B), so the object can be sent to the page as JSON.
-- `manifest()` returns the manifest response `handle` serves. It carries `minHelperVersion` when that option is set, so a helper can tell the signer to update before it claims a job; without `branding` there is no manifest, and the 426 is the only check.
-- `sweep()` expires the jobs past their 15 minutes and deletes their blobs, and deletes the blobs of jobs that ended or no longer exist, such as those whose deletion failed when the job completed. Creating a job expires old jobs too, so call `sweep()` from a scheduler, every few minutes, to clean up while no jobs are created. It rejects if the adapter does; the next run picks up where it stopped.
+- `status(id)` returns `null` for a malformed or unknown id, and otherwise `{ state, message?, kind, reference, expiresAt }`. `state` is `expired` from the moment the job's 15 minutes are up, whether or not the adapter has recorded it. `message` is present when the job failed or expired, and is written for the user. `{ state, message }` is the shape `@keyseal/browser` expects (spec Appendix B), so the object can be sent to the page as JSON.
+- `manifest()` returns the manifest response `handle` serves. It carries `minHelperVersion` when that option is set, so a helper can tell the signer to update before it claims a job. Without `branding` there is no manifest, and the 426 is the only check.
+- `sweep()` expires the jobs past their 15 minutes and deletes their blobs. It also deletes the blobs of jobs that ended or no longer exist, such as those whose deletion failed when the job completed. Creating a job expires old jobs too, so call `sweep()` from a scheduler, every few minutes, to clean up while no jobs are created. It rejects if the adapter does; the next run picks up where it stopped.
 
 ## Jobs
 
-`createSignJob` and `createEnrolJob` return `{ id, token, link, jobUrl }`. `id` is the SHA-256 of the job token, the key the adapter stores the job under; keep it to ask `status`. The token is the helper's credential for the job endpoint and is already inside `link` and `jobUrl`; nothing on your server needs it again, so discard it once the link is handed to the page, and don't log it. They throw an `InvalidJobInput` for input that breaks one of the [limits](#limits), with a message that names the member, such as `documents[2].title`; answer your own caller with a 400 for that error only. `InvalidJobInput` extends `TypeError`, but so is a failed `fetch` in an adapter, so test for the class, not for `TypeError`. Errors from the adapter propagate unchanged.
+`createSignJob` and `createEnrolJob` return `{ id, token, link, jobUrl }`. `id` is the SHA-256 of the job token, the key the adapter stores the job under; keep it to ask `status`. The token is the helper's credential for the job endpoint and is already inside `link` and `jobUrl`. Nothing on your server needs it again, so discard it once the link is handed to the page, and don't log it.
 
-`documents` holds 1 to 20 PDFs, signed together after one PIN entry (spec section 8.2). Each entry has its own `pdf`, `fieldName` (the empty signature field to sign in), optional `title`, `stampStyle` and `signatureDetails`; the job-wide options (`signer`, the certificate rules, `digestAlgorithm`, `rsaPadding`) apply to all of them. A job with one document gives it the job's `title` unless it has its own; with several, every entry needs one, and the job's `title` describes the batch.
+They throw an `InvalidJobInput` for input that breaks one of the [limits](#limits), with a message that names the member, such as `documents[2].title`. Answer your own caller with a 400 for that error only. `InvalidJobInput` extends `TypeError`, but so is a failed `fetch` in an adapter, so test for the class, not for `TypeError`. Errors from the adapter propagate unchanged.
 
-`signatureDetails` takes `reason`, `location` and `contactInfo`, each optional. They are written into the signature dictionary as `/Reason`, `/Location` and `/ContactInfo`, which PDF viewers show in their signature panel, and the service's built-in stamp shows the reason. Each is trimmed and must then be 1 to 200 characters without control characters. The job stores them on its document and round 1 passes them to the service's `/sign/start`; the helper never sees them.
+### Documents
 
-`rsaPadding: "pss"` makes RSA keys sign with RSA-PSS instead of PKCS#1 v1.5; ECDSA keys ignore it. `digestAlgorithm` (`sha256` or `sha384`) announces the digest in the job description, and a certificate whose key signs with the other one is refused (P-384 and brainpoolP384r1 keys sign SHA-384, every other key SHA-256). Leave it out unless you need one digest. `reference` is any string of yours; it is stored as given and handed back on the job and in `status`.
+`documents` holds 1 to 20 PDFs, signed together after one PIN entry (spec section 8.2). Each entry has its own `pdf`, `fieldName` (the empty signature field to sign in), and optional `title`, `stampStyle` and `signatureDetails`. The job-wide options (`signer`, the certificate rules, `digestAlgorithm`, `rsaPadding`) apply to all of them.
 
-A batch is all or nothing. Round 1 prepares every document with the service and stores one state per document; if any fails, it keeps none. Round 2 verifies every signature over its document's SignedAttributes with the certificate's key (through `certificateInspector.verify`) before the service finishes any document, and one that doesn't verify fails the job with 422. It then asks the service again whether the certificate is trusted, failing the job with 422 if it no longer is. Every document is then finished in memory, up to four at a time, and only when all are does `onCompleted` run, so a refusal, a service failure or a lease takeover mid-batch never hands over part of one.
+A job with one document gives it the job's `title` unless it has its own. With several, every entry needs one, and the job's `title` describes the batch.
 
-`createEnrolJob({ title, signer, expectedCertificateSha256?, certificatePolicy?, reference? })` captures a certificate without signing a document. The helper proves it holds the certificate's key by signing a message bound to the job URL, the claim nonce and the certificate (spec section 8.6), and the server verifies it, through `certificateInspector.verify`, after the certificate checks: a proof that doesn't verify is refused with 422 and fails the job, and a submission without one gets 426 with the higher of `minHelperVersion` and 0.5.0, the first helper that sends it, and fails the job. So a certificate copied out of a signed PDF can't be enrolled, but the proof doesn't show who the person at the helper is ([docs/integrating.md](../../docs/integrating.md#3-create-jobs)); use enrolment to learn which certificate to pass as `expectedCertificateSha256` to the user's later sign jobs.
+### Signature details
+
+`signatureDetails` takes `reason`, `location` and `contactInfo`, each optional. They are written into the signature dictionary as `/Reason`, `/Location` and `/ContactInfo`, which PDF viewers show in their signature panel. The service's built-in stamp shows the reason.
+
+Each is trimmed and must then be 1 to 200 characters without control characters. The job stores them on its document and round 1 passes them to the service's `/sign/start`; the helper never sees them.
+
+### Padding, digest and reference
+
+- `rsaPadding: "pss"` makes RSA keys sign with RSA-PSS instead of PKCS#1 v1.5. ECDSA keys ignore it.
+- `digestAlgorithm` (`sha256` or `sha384`) announces the digest in the job description. A certificate whose key signs with the other one is refused: P-384 and brainpoolP384r1 keys sign SHA-384, every other key SHA-256. Leave it out unless you need one digest.
+- `reference` is any string of yours. It is stored as given and handed back on the job and in `status`.
+
+### Batches
+
+A batch is all or nothing. Round 1 prepares every document with the service and stores one state per document; if any fails, it keeps none.
+
+Round 2 takes these steps in order:
+
+1. It verifies every signature over its document's SignedAttributes with the certificate's key, through `certificateInspector.verify`, before the service finishes any document. One that doesn't verify fails the job with 422.
+2. It asks the service again whether the certificate is trusted, failing the job with 422 if it no longer is.
+3. It finishes every document in memory, up to four at a time.
+4. It runs `onCompleted` only when all are finished.
+
+So a refusal, a service failure or a lease takeover mid-batch never hands over part of a batch.
+
+### Enrol jobs
+
+`createEnrolJob({ title, signer, expectedCertificateSha256?, certificatePolicy?, reference? })` captures a certificate without signing a document. Use enrolment to learn which certificate to pass as `expectedCertificateSha256` to the user's later sign jobs.
+
+The helper proves it holds the certificate's key by signing a message bound to the job URL, the claim nonce and the certificate (spec section 8.6). The server verifies the proof, through `certificateInspector.verify`, after the certificate checks:
+
+- A proof that doesn't verify is refused with 422 and fails the job.
+- A submission without one gets 426 and fails the job. The 426 carries the higher of `minHelperVersion` and 0.5.0, the first helper that sends the proof.
+
+So a certificate copied out of a signed PDF can't be enrolled. But the proof doesn't show who the person at the helper is ([docs/integrating.md](../../docs/integrating.md#3-create-jobs)).
 
 ## Limits
 
@@ -128,7 +166,12 @@ The other input limits, each refused with `InvalidJobInput`:
 
 ## Signing service client
 
-`new ServiceClient({ url, token, fetch?, timeoutMs? })` makes typed calls to the signing service with its bearer token. `url` is the service's base URL, such as `http://signing:8080`, and `token` its `SIGNING_SERVICE_TOKEN`. `fetch` replaces the global `fetch`, and `timeoutMs`, 60000 by default, bounds each request, the response body included. The service's routes and its report are in [service/README.md](../../service/README.md).
+`new ServiceClient({ url, token, fetch?, timeoutMs? })` makes typed calls to the signing service with its bearer token. The service's routes and its report are in [service/README.md](../../service/README.md).
+
+- `url` is the service's base URL, such as `http://signing:8080`.
+- `token` is its `SIGNING_SERVICE_TOKEN`.
+- `fetch` replaces the global `fetch`.
+- `timeoutMs`, 60000 by default, bounds each request, the response body included.
 
 | Method | Service route | Returns |
 | --- | --- | --- |
@@ -140,14 +183,15 @@ The other input limits, each refused with `InvalidJobInput`:
 
 Every method throws a `ServiceError` on failure, with the service's `detail` as its message when it sent one, and a `status`:
 
-- `400` or `422`: the service refused the input. `prepare` gets 422 for a PDF no signature can be added to, an encrypted one (even one that opens without a password) or one certified with no changes allowed, and for a PDF it can't read or a page it doesn't have; the message says which.
+- `400` or `422`: the service refused the input. `prepare` gets 422 for a PDF no signature can be added to: an encrypted one, even one that opens without a password, or one certified with no changes allowed. It gets 422 too for a PDF it can't read or a page it doesn't have. The message says which.
 - `413`: the PDF is larger than `MAX_PDF_BYTES`.
 - `401`: the token doesn't match the service's.
 - `502`: the service's answer was larger than 64 MiB, or not the JSON that `certificate` or `signStart` expects.
-- `503`: no timestamp authority answered (`/sign/finish`), and `504` a certificate check that ran past 45 seconds.
+- `503`: no timestamp authority answered (`/sign/finish`).
+- `504`: a certificate check ran past 45 seconds.
 - `0`: the service couldn't be reached, or the request timed out.
 
-In a job, a `ServiceError` with status 400 or 422 fails the job with its message, and any other leaves the job as it was and answers the helper 502 ([Failures](#failures)). A replacement `service` throws the same way; any other error answers 500.
+In a job, a `ServiceError` with status 400 or 422 fails the job with its message. Any other status leaves the job as it was and answers the helper 502 ([Failures](#failures)). A replacement `service` throws the same way; any other error answers 500.
 
 ## Failures
 
@@ -167,9 +211,17 @@ A job ends `failed` with a message for the user, which `status` returns and `onF
 | The service refused with 400 or 422 | The service's message, up to 500 characters, such as an encrypted PDF or an unknown stamp style. |
 | `onCompleted` threw `JobRefused` | Its message. |
 
-A helper below `minHelperVersion`, or an enrolment without a proof, gets 426 and fails the job with "Update the signing helper, then try again." when the job is pending or the request carries the claim nonce (spec section 7.3); the helper then checks for its update at once.
+A helper below `minHelperVersion`, or an enrolment without a proof, gets 426. The 426 also fails the job with "Update the signing helper, then try again." when the job is pending or the request carries the claim nonce (spec section 7.3). The helper then checks for its update at once.
 
-The helper reports every other failure itself, `reportedBy: "helper"`, with a message it writes: the signer cancelled, no token, driver or acceptable certificate was found, the PIN is locked, a document failed its check, or signing failed on the token. It also reports a failure when the job endpoint answers it with an error, including the 502 for a signing service outage and the 500 for an adapter error, so with the current helper those end the job as `failed` too, with a message that quotes your server's.
+The helper reports every other failure itself, `reportedBy: "helper"`, with a message it writes:
+
+- The signer cancelled.
+- No token, driver or acceptable certificate was found.
+- The PIN is locked.
+- A document failed its check.
+- Signing failed on the token.
+
+It also reports a failure when the job endpoint answers it with an error. That includes the 502 for a signing service outage and the 500 for an adapter error. So with the current helper those end the job as `failed` too, with a message that quotes your server's.
 
 An expired job has `state: "expired"` and the message "The signing link expired. Start again."; `onFailed` isn't called for it. Every failed or expired job is final: start a new one. [docs/production.md](../../docs/production.md#handling-failures) says what to show and what to monitor.
 
@@ -190,20 +242,63 @@ interface Adapter {
 }
 ```
 
-- `id` is the SHA-256 of the job token; the raw token is never stored, and the claim nonce is stored hashed too.
-- `get` returns the job as `create` stored it and `transition` changed it, with `createdAt` and `leaseStartedAt` as `Date`s, or `null`.
-- `transition` must be atomic: apply the patch only if the job's state and `leaseStartedAt` (compared by time) still equal `expected`. In SQL this is one `UPDATE ... WHERE id = ? AND state = ? AND lease_started_at IS NOT DISTINCT FROM ?`.
-- `leaseStartedAt` must keep millisecond precision. The server releases a lease by comparing against the `Date` it took the lease with, so a column that drops milliseconds, such as MySQL `DATETIME` without a fractional part, makes every settle's compare-and-swap fail and no job can finish. Use `DATETIME(3)`, Postgres `timestamptz`, or an integer of milliseconds.
-- `expireOlderThan` runs when a job is created and in `sweep()`; it marks open jobs (`pending`, `claimed`, `prepared`) created before `cutoff` `expired` and returns them so their blobs are deleted. It must skip jobs whose `leaseStartedAt` is at or after `leaseCutoff`, since a request holding a live settle lease may still finish. It must be one atomic update, such as `UPDATE ... SET state = 'expired' WHERE state IN (...) AND created_at < ? AND (lease_started_at IS NULL OR lease_started_at < ?) RETURNING ...`: reading the jobs first and then writing them lets a request take the lease in between and have its job expired under it, and lets two concurrent job creations return the same job. The server uses the returned jobs' `id`, `documents` and `stateKey`.
-- Blobs hold each document's PDF until round 1 (`<id>/pdf/<index>`), then the signing service's state for each document until the job ends (`<stateKey>/<index>`), one blob per document of up to about 35 MB, and about 330 MB for the largest job. A store with a smaller object limit still fits, since no blob holds more than one document. `deleteBlob` of a missing key is not an error. `listBlobs` returns the key of every blob stored with `putBlob` and not yet deleted; `sweep()` reads the job id before each key's first `/` and deletes the blobs of jobs that ended or are missing. It leaves any key that doesn't start with a job id, so a store shared with other data is safe, but a prefix of its own is simpler.
-- `onCompleted` receives the signed PDFs as `result.pdfs`, in the order of `job.documents`, and the certificate facts (sign), or the certificate facts (enrol). `certificate.revocationChecked` is false when the signing service trusted the certificate without revocation data, as it does by default (see the service's README); decide whether to accept that. The PDFs of a batch arrive together, all of them or none, and round 2 holds them all in memory at once. It runs before the job is marked completed: if it throws, the job stays open and the request answers 500. Keep it idempotent on `job.id`, since a retry that takes over a lapsed settle lease may call it again. To refuse the result, for example a certificate not in the signer's name, throw `new JobRefused(message)`: the job fails with `message`, which the helper gets with a 422 and the page in `status`.
-- `onFailed`, if set, receives the job and `{ message, reportedBy }` when the job fails ([Failures](#failures)). Expiry does not call it. Like `onCompleted` it runs under the settle lease, before the job is marked failed, and may run again after a lease takeover; an error from it is logged and the job fails anyway.
+`id` is the SHA-256 of the job token. The raw token is never stored, and the claim nonce is stored hashed too.
+
+`get` returns the job as `create` stored it and `transition` changed it, with `createdAt` and `leaseStartedAt` as `Date`s, or `null`.
+
+### `transition` and the lease
+
+`transition` must be atomic: apply the patch only if the job's state and `leaseStartedAt` (compared by time) still equal `expected`. In SQL this is one `UPDATE ... WHERE id = ? AND state = ? AND lease_started_at IS NOT DISTINCT FROM ?`.
+
+`leaseStartedAt` must keep millisecond precision. The server releases a lease by comparing against the `Date` it took the lease with. A column that drops milliseconds, such as MySQL `DATETIME` without a fractional part, makes every settle's compare-and-swap fail, and no job can finish. Use `DATETIME(3)`, Postgres `timestamptz`, or an integer of milliseconds.
+
+### `expireOlderThan`
+
+`expireOlderThan` runs when a job is created and in `sweep()`. It marks open jobs (`pending`, `claimed`, `prepared`) created before `cutoff` `expired` and returns them so their blobs are deleted. The server uses the returned jobs' `id`, `documents` and `stateKey`.
+
+It must skip jobs whose `leaseStartedAt` is at or after `leaseCutoff`, since a request holding a live settle lease may still finish.
+
+It must be one atomic update, such as `UPDATE ... SET state = 'expired' WHERE state IN (...) AND created_at < ? AND (lease_started_at IS NULL OR lease_started_at < ?) RETURNING ...`. Reading the jobs first and then writing them lets a request take the lease in between and have its job expired under it. It also lets two concurrent job creations return the same job.
+
+### Blobs
+
+Blobs hold each document's PDF until round 1 (`<id>/pdf/<index>`). They then hold the signing service's state for each document until the job ends (`<stateKey>/<index>`). That is one blob per document of up to about 35 MB, and about 330 MB for the largest job. A store with a smaller object limit still fits, since no blob holds more than one document.
+
+`deleteBlob` of a missing key is not an error.
+
+`listBlobs` returns the key of every blob stored with `putBlob` and not yet deleted. `sweep()` reads the job id before each key's first `/` and deletes the blobs of jobs that ended or are missing. It leaves any key that doesn't start with a job id, so a store shared with other data is safe, but a prefix of its own is simpler.
+
+### `onCompleted`
+
+`onCompleted` receives the signed PDFs as `result.pdfs`, in the order of `job.documents`, and the certificate facts (sign), or the certificate facts (enrol). The PDFs of a batch arrive together, all of them or none, and round 2 holds them all in memory at once.
+
+`certificate.revocationChecked` is false when the signing service trusted the certificate without revocation data, as it does by default (see the service's README). Decide whether to accept that.
+
+`onCompleted` runs before the job is marked completed: if it throws, the job stays open and the request answers 500. Keep it idempotent on `job.id`, since a retry that takes over a lapsed settle lease may call it again.
+
+To refuse the result, for example a certificate not in the signer's name, throw `new JobRefused(message)`. The job fails with `message`, which the helper gets with a 422 and the page in `status`.
+
+### `onFailed`
+
+`onFailed`, if set, receives the job and `{ message, reportedBy }` when the job fails ([Failures](#failures)). Expiry does not call it.
+
+Like `onCompleted` it runs under the settle lease, before the job is marked failed, and may run again after a lease takeover. An error from it is logged and the job fails anyway.
+
+### Memory adapter
 
 `createMemoryAdapter({ onCompleted, onFailed? })` keeps everything in process memory, for tests and the reference server. Its `jobs` and `blobs` maps are readable for assertions. It loses every job on restart and isn't shared between processes, so it doesn't suit production.
 
 ### Conformance suite
 
-`@keyseal/server/testing` checks an adapter against the invariants above: a job round-trips unchanged with its `Date` fields as `Date`s, `leaseStartedAt` keeps milliseconds, `transition` applies its patch only on a matching state and lease and lets exactly one of several concurrent callers win, `expireOlderThan` expires exactly the open, unleased jobs before the cutoff and stays atomic against concurrent expiry and lease takeover, and blobs round-trip, overwrite, delete and are listed until deleted. It has no test-framework dependency, so it runs under Bun, Node and vitest alike.
+`@keyseal/server/testing` checks an adapter against the invariants above:
+
+- A job round-trips unchanged, with its `Date` fields as `Date`s.
+- `leaseStartedAt` keeps milliseconds.
+- `transition` applies its patch only on a matching state and lease, and lets exactly one of several concurrent callers win.
+- `expireOlderThan` expires exactly the open, unleased jobs before the cutoff, and stays atomic against concurrent expiry and lease takeover.
+- Blobs round-trip, overwrite, delete and are listed until deleted.
+
+It has no test-framework dependency, so it runs under Bun, Node and vitest alike.
 
 ```ts
 import { adapterConformanceChecks, runAdapterConformance } from "@keyseal/server/testing";
@@ -217,13 +312,43 @@ for (const check of adapterConformanceChecks(() => createMyAdapter())) {
 await runAdapterConformance(() => createMyAdapter());
 ```
 
-`makeAdapter` is called once per check. The checks write jobs dated 2001 under random ids and blobs under those ids, and look only at what they wrote, so they never expire a live job; still, point them at a disposable store, since they leave their rows behind. The concurrency checks start their calls together with `Promise.all`, so they catch a read-then-write implementation but cannot prove an adapter atomic. A failed check throws an `AdapterConformanceError`, whose `check` is the check's name.
+`makeAdapter` is called once per check. The checks write jobs dated 2001 under random ids and blobs under those ids. They look only at what they wrote, so they never expire a live job. Still, point them at a disposable store, since they leave their rows behind.
+
+The concurrency checks start their calls together with `Promise.all`, so they catch a read-then-write implementation but cannot prove an adapter atomic. A failed check throws an `AdapterConformanceError`, whose `check` is the check's name.
 
 ## Certificates
 
-Certificates are parsed, and round 2's signatures verified, with `node:crypto` by default (`nodeCertificateInspector`; Node, Bun, Workers with `nodejs_compat`). Pass `certificateInspector` to use another parser: its `inspect(der)` returns an `InspectedCertificate` or null, and its `verify` checks a signature with the certificate's key as spec section 11.1 encodes it. Brainpool keys are read from the certificate's DER and their signatures checked in TypeScript, since BoringSSL, behind `node:crypto` in Bun and Workers, lacks those curves. Sign round 1 and enrol accept RSA, P-256, P-384, brainpoolP256r1 and brainpoolP384r1 keys that are valid now, match `expectedCertificateSha256` if set, and chain to a root the signing service trusts with the job's key usage; anything else is refused with 422 and fails the job.
+Sign round 1 and enrol accept RSA, P-256, P-384, brainpoolP256r1 and brainpoolP384r1 keys. The certificate must be valid now, match `expectedCertificateSha256` if set, and chain to a root the signing service trusts with the job's key usage. Anything else is refused with 422 and fails the job.
 
-`certificatePolicy` (spec section 8.2) limits a job to certificates with at least one of `policyOids` in their certificatePolicies extension, an issuer CN in `issuerCommonNames`, and the subject O `subjectOrganization`, and sets the key usage with `keyUsage`: `"nonRepudiation"` (the default, also for jobs without a policy) needs the nonRepudiation KeyUsage bit, `"digitalSignature"` accepts digitalSignature or nonRepudiation, and a certificate without KeyUsage or a CA certificate never qualifies. Every member given must hold, a policy of only `keyUsage` is valid, and strings compare exactly. The job's key usage goes to the signing service's `/certificate` check in both rounds, and `ServiceClient.validate(pdf, base, keyUsage)` passes one to `/validate`. Job creation throws an `InvalidJobInput` for an empty policy, a `keyUsage` other than those two, a list outside 1 to 16 entries, an OID that isn't dotted decimal or is over 128 characters, or a name outside 1 to 200 characters. The issuer CN is read from the certificate's issuer name: the signing service's chain check only passes when that name is the subject of the CA certificate whose signature it verified, so a certificate cannot claim an issuer it doesn't chain to. The inspector reports `policyOids`, `issuerCommonName`, `subjectOrganization` (null when the name has none or several), `keyUsage` (the digitalSignature and nonRepudiation bits asserted, null without the extension) and `ca`, and they reach `onCompleted` in the certificate facts, with `der`, `chain`, `sha256`, `subject`, `subjectCommonName`, `issuer`, `serialNumber` (uppercase hex), `notBefore`, `notAfter`, `key` and `revocationChecked`.
+### `certificatePolicy`
+
+`certificatePolicy` (spec section 8.2) limits a job to certificates with:
+
+- at least one of `policyOids` in their certificatePolicies extension,
+- an issuer CN in `issuerCommonNames`, and
+- the subject O `subjectOrganization`.
+
+It also sets the key usage with `keyUsage`. `"nonRepudiation"` needs the nonRepudiation KeyUsage bit; it is the default, also for jobs without a policy. `"digitalSignature"` accepts digitalSignature or nonRepudiation. A certificate without KeyUsage or a CA certificate never qualifies.
+
+Every member given must hold, a policy of only `keyUsage` is valid, and strings compare exactly.
+
+The job's key usage goes to the signing service's `/certificate` check in both rounds, and `ServiceClient.validate(pdf, base, keyUsage)` passes one to `/validate`.
+
+Job creation throws an `InvalidJobInput` for an empty policy, a `keyUsage` other than those two, or a list outside 1 to 16 entries. It also throws for an OID that isn't dotted decimal or is over 128 characters, or a name outside 1 to 200 characters.
+
+The issuer CN is read from the certificate's issuer name. The signing service's chain check only passes when that name is the subject of the CA certificate whose signature it verified. So a certificate cannot claim an issuer it doesn't chain to.
+
+### Certificate inspector
+
+Certificates are parsed, and round 2's signatures verified, with `node:crypto` by default (`nodeCertificateInspector`; Node, Bun, Workers with `nodejs_compat`). Pass `certificateInspector` to use another parser. Its `inspect(der)` returns an `InspectedCertificate` or null, and its `verify` checks a signature with the certificate's key as spec section 11.1 encodes it.
+
+Brainpool keys are read from the certificate's DER and their signatures checked in TypeScript, since BoringSSL, behind `node:crypto` in Bun and Workers, lacks those curves.
+
+### Certificate facts
+
+The inspector reports `policyOids`, `issuerCommonName`, `subjectOrganization`, `keyUsage` and `ca`. `subjectOrganization` is null when the name has none or several. `keyUsage` holds the digitalSignature and nonRepudiation bits asserted, and is null without the extension.
+
+They reach `onCompleted` in the certificate facts, with `der`, `chain`, `sha256`, `subject`, `subjectCommonName`, `issuer`, `serialNumber` (uppercase hex), `notBefore`, `notAfter`, `key` and `revocationChecked`.
 
 ## Develop
 

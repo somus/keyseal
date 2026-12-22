@@ -13,7 +13,7 @@ key and is outside this policy.
 | `keyseal-update.json` | Ed25519, threshold of pinned keys | Maintainers | Each maintainer's Bitwarden vault, with an offline backup key |
 | `SHA256SUMS` | Ed25519, the same keys and threshold | Maintainers | The same keys |
 | `InRelease`, the apt repository's signed `Release` | OpenPGP, Ed25519, any key of the keyring the deb installs | The maintainer who publishes | Bitwarden |
-| macOS `KeySeal.app` (with the token worker inside) and disk image | Apple Developer ID, notarized; ad-hoc signed until the project has a Developer ID | The release workflow | Apple certificate in the `release-macos` GitHub environment |
+| macOS `KeySeal.app` (with the token worker inside) and disk image | Apple Developer ID, notarized | The release workflow | Apple certificate in the `release-macos` GitHub environment |
 | Windows `keyseal.exe` | none yet: SignPath Foundation declined the first application (October 2026) | | |
 | Linux binaries, tarball, deb, AppImage | none (apt checks the deb against the signed `InRelease`) | | |
 
@@ -244,9 +244,9 @@ checks:
 - **macOS**: not rebuilt. The release run's unsigned binaries must match
   `SHA256SUMS-unsigned`, and `helper/packaging/macos/compare-bundle.sh`
   requires the app's executables in the zip and disk image to equal them
-  once their code signatures are removed. It also checks the Developer ID
-  signature and notarization, or that the app is ad-hoc signed. As with
-  Windows, this is checked against CI's build.
+  once their code signatures are removed. `sign-release.sh` also
+  requires the maintainers' Developer ID signature and notarization on the
+  app, and notarization on the disk image. As with Windows, this is checked against CI's build.
 
 Anyone can rebuild macOS and Windows by hand with the toolchains `BUILDINFO`
 names and compare with `SHA256SUMS-unsigned` (`docs/releasing.md`,

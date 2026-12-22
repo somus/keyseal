@@ -19,6 +19,12 @@ lines under the new version with the release date.
 
 ### [Unreleased][helper-unreleased]
 
+#### Changed
+
+- The Mac app and its disk image are signed with a Developer ID and
+  notarized by Apple, so macOS opens KeySeal without a visit to System
+  Settings.
+
 ### [0.7.0][helper-0.7.0] - 2026-11-27
 
 #### Added

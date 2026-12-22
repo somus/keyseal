@@ -3,8 +3,8 @@ name: release
 # Helper releases, in two halves (docs/releasing.md):
 #
 # 1. Pushing a helper-v* tag builds the unsigned binaries reproducibly,
-#    signs the macOS app (ad-hoc until there is a Developer ID, then
-#    notarized), and makes a draft release holding every asset,
+#    signs the macOS app with the Developer ID and has Apple notarize it,
+#    and makes a draft release holding every asset,
 #    keyseal-update.json, the SHA-256 lists and the apt repository's
 #    Packages and Release.
 # 2. Maintainers rebuild, compare, and sign keyseal-update.json and SHA256SUMS
@@ -274,29 +274,30 @@ jobs:
         with:
           name: third-party-notices
           path: notices
-      # Without the Developer ID (APPLE_SIGNING_IDENTITY unset) the app and
-      # disk image are ad-hoc signed and not notarized: signers approve the
-      # app once in System Settings (docs/code-signing-policy.md).
       - name: Developer ID certificate in a temporary keychain
-        if: vars.APPLE_SIGNING_IDENTITY != ''
         env:
           P12: ${{ secrets.APPLE_DEVELOPER_ID_P12 }}
           P12_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_P12_PASSWORD }}
         run: |
+          [ -n "$P12" ] || { echo "release-macos has no APPLE_DEVELOPER_ID_P12 (docs/releasing.md)"; exit 1; }
           keychain="$RUNNER_TEMP/signing.keychain-db"
           password="$(openssl rand -hex 16)"
           printenv P12 | base64 --decode >"$RUNNER_TEMP/developer-id.p12"
           security create-keychain -p "$password" "$keychain"
-          security set-keychain-settings -lut 3600 "$keychain"
+          # Unlocked for longer than the notary is waited on, since the disk
+          # image is signed after the app is notarized.
+          security set-keychain-settings -lut 21600 "$keychain"
           security unlock-keychain -p "$password" "$keychain"
           security import "$RUNNER_TEMP/developer-id.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain"
-          security list-keychains -d user -s "$keychain"
           rm "$RUNNER_TEMP/developer-id.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain"
+          identity="$(security find-identity -v -p codesigning "$keychain" \
+            | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)"
+          [ -n "$identity" ] || { echo "APPLE_DEVELOPER_ID_P12 holds no valid Developer ID Application certificate"; exit 1; }
+          echo "KEYSEAL_CODESIGN_IDENTITY=$identity" >>"$GITHUB_ENV"
       - name: Sign, notarize and staple
-        if: vars.APPLE_SIGNING_IDENTITY != ''
         env:
-          KEYSEAL_CODESIGN_IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY }}
           NOTARIZE: "1"
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
@@ -310,15 +311,6 @@ jobs:
           helper/packaging/macos/build-dmg.sh "unsigned/keyseal-helper-$version-macos-universal" signed \
             "unsigned/keyseal-token-worker-$version-macos-x86_64"
           rm -rf signed/KeySeal.app "$APPLE_API_KEY"
-      - name: Ad-hoc sign
-        if: vars.APPLE_SIGNING_IDENTITY == ''
-        env:
-          KEYSEAL_NOTICES: notices/THIRD-PARTY-NOTICES.txt
-        run: |
-          version="${{ needs.check.outputs.version }}"
-          helper/packaging/macos/build-dmg.sh "unsigned/keyseal-helper-$version-macos-universal" signed \
-            "unsigned/keyseal-token-worker-$version-macos-x86_64"
-          rm -rf signed/KeySeal.app
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signed-macos-universal

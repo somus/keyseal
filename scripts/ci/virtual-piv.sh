@@ -10,7 +10,7 @@
 # nonRepudiation, from a throwaway CA, and is then re-inserted: macOS picks a
 # token driver only when a card appears, by selecting the driver's AID, and
 # the applet isn't installed until after that. Needs sudo, a JDK 11 in
-# JAVA_HOME, Maven and Homebrew. The simulator's log is <dir>/jcardsim.log.
+# JAVA_HOME and Homebrew. The simulator's log is <dir>/jcardsim.log.
 set -euo pipefail
 
 dir="$1"
@@ -45,11 +45,20 @@ fetch sdks martinpaljak/oracle_javacard_sdks 700ec80afdda210a0e62fb6a151a9cddc1a
 fetch jcardsim arekinath/jcardsim 4c766cfb48c43507f9a30a1443e7214d2073a430
 fetch pivapplet arekinath/PivApplet 5cb14a9e8d16e92fbad73dcad86a219a9210554f
 
+# Maven 3, since jCardSim's maven-install-plugin 2.5.2 fails on the Maven 4 the
+# macOS runners and Homebrew have.
+maven_sha256=80ffca22aed9e8b9713a232f3394fd81d7f20322df75efdb2b047dbd3e3a23bb
+curl -fsSL -o maven.tar.gz \
+  https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.16/apache-maven-3.9.16-bin.tar.gz
+echo "$maven_sha256  maven.tar.gz" | shasum -a 256 -c -
+tar -xzf maven.tar.gz
+mvn="$PWD/apache-maven-3.9.16/bin/mvn"
+
 export JC_CLASSIC_HOME="$PWD/sdks/jc305u4_kit"
 python3 "$here/jcardsim-reinsert.py" jcardsim/src/main/java/com/licel/jcardsim/remote/VSmartCard.java
 # install-file runs in initialize, which a single run resolves dependencies
 # before.
-(cd jcardsim && mvn -B -q initialize && mvn -B -q -DskipTests package)
+(cd jcardsim && "$mvn" -B -q initialize && "$mvn" -B -q -DskipTests package)
 jar=jcardsim/target/jcardsim-3.0.5-SNAPSHOT.jar
 
 brew install -q ant opensc yubico-piv-tool

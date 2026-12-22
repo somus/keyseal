@@ -29,9 +29,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
-          tool: cargo-audit@0.22.2
+          tool: cargo-audit@0.23.0
       # Run from the root so helper/rust-toolchain.toml doesn't install the
       # pinned toolchain just to read the lockfile. Vulnerabilities fail the
       # job; unmaintained and yanked crates are listed as warnings, except
@@ -45,7 +45,7 @@ jobs:
         working-directory: service
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv export --frozen --quiet --format requirements-txt --no-emit-project --output-file "$RUNNER_TEMP/requirements.txt"
       - run: uvx pip-audit@2.10.1 --strict --require-hashes --disable-pip --requirement "$RUNNER_TEMP/requirements.txt"
 

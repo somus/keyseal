@@ -22,7 +22,7 @@ ed25519-dalek = "3.0.0"
 flate2 = "1.1.11"
 futures = "0.3.34"
 # GPUI Kit 0.9.1, which pins the GPUI snapshot gpui-pre =0.3.12.
-gpui-kit = "=0.9.1"
+gpui-kit = "=1.1.0"
 hex = "0.4.3"
 libc = "0.2.192"
 # The Metal bindings GPUI renders with on macOS, for the GPU check.

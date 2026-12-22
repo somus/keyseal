@@ -2,7 +2,7 @@
 
 use std::sync::mpsc;
 
-use gpui_kit::App;
+use gpui_kit::AsyncApp;
 use keyseal_core::certificate::CertificateSummary;
 use keyseal_core::doctor::Status;
 use keyseal_core::flow::Step;
@@ -58,7 +58,7 @@ pub const GALLERY_VIEWS: &[&str] = &[
 
 /// Opens `view` with sample data, or fails on a view it doesn't know.
 /// Answers go nowhere.
-pub(crate) fn gallery(view: &str, cx: &mut App) -> Result<(), String> {
+pub(crate) async fn gallery(view: &str, cx: &mut AsyncApp) -> Result<(), String> {
     const DIGEST: &str = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
     const CERTIFICATE: &str = "ASHA RAO (Verasys Sub CA 2022), valid until 12 March 2027";
     let job = |kind| Job {
@@ -96,7 +96,9 @@ pub(crate) fn gallery(view: &str, cx: &mut App) -> Result<(), String> {
     };
     let mut windows = Windows::default();
     // pin-details: the signer chose to always see the technical details.
-    set_always_show_details(matches!(view, "pin-details" | "pin-batch-details"), cx);
+    cx.update(|cx| {
+        set_always_show_details(matches!(view, "pin-details" | "pin-batch-details"), cx)
+    });
     if matches!(view, "pin-batch" | "pin-batch-details") {
         // The most a job may carry, one of them with a title that must wrap.
         let mut documents: Vec<String> = (1..=20)
@@ -109,37 +111,41 @@ pub(crate) fn gallery(view: &str, cx: &mut App) -> Result<(), String> {
         let mut batch = job(Kind::Sign);
         batch.title = "Board pack for March 2026, 20 documents".into();
         batch.documents = documents;
-        windows.handle(
-            Request::Job {
-                job: batch,
-                stage: Stage::Pin {
-                    token: None,
-                    certificate: Some(CERTIFICATE.into()),
-                    digests: Some(digests),
-                    pin_pad: false,
-                    warning: None,
-                    wrong_pin: false,
-                    reply: mpsc::channel().0,
+        windows
+            .handle(
+                Request::Job {
+                    job: batch,
+                    stage: Stage::Pin {
+                        token: None,
+                        certificate: Some(CERTIFICATE.into()),
+                        digests: Some(digests),
+                        pin_pad: false,
+                        warning: None,
+                        wrong_pin: false,
+                        reply: mpsc::channel().0,
+                    },
                 },
-            },
-            cx,
-        );
+                cx,
+            )
+            .await;
         return Ok(());
     }
     let stage = match view {
         "trust" | "trust-insecure" => {
-            windows.handle(
-                Request::Trust {
-                    host: if view == "trust" {
-                        "sign.example.org".into()
-                    } else {
-                        "localhost:3021".into()
+            windows
+                .handle(
+                    Request::Trust {
+                        host: if view == "trust" {
+                            "sign.example.org".into()
+                        } else {
+                            "localhost:3021".into()
+                        },
+                        insecure: view == "trust-insecure",
+                        reply: mpsc::channel().0,
                     },
-                    insecure: view == "trust-insecure",
-                    reply: mpsc::channel().0,
-                },
-                cx,
-            );
+                    cx,
+                )
+                .await;
             return Ok(());
         }
         "message" | "message-driver" | "message-pin-locked" | "message-expired"
@@ -168,29 +174,31 @@ pub(crate) fn gallery(view: &str, cx: &mut App) -> Result<(), String> {
                 }
                 _ => keyseal_core::flow::INTERNAL_ERROR.into(),
             };
-            windows.message(MessageKind::Error, message, None, cx);
+            windows.message(MessageKind::Error, message, None, cx).await;
             return Ok(());
         }
         "busy-message" => {
-            windows.busy(cx);
+            windows.busy(cx).await;
             return Ok(());
         }
         // Before the claim: the host only, never branding.
         "progress-connecting" => {
-            windows.handle(
-                Request::Job {
-                    job: Job {
-                        brand: None,
-                        claimed: false,
-                        title: String::new(),
-                        signer: String::new(),
-                        documents: Vec::new(),
-                        ..job(Kind::Sign)
+            windows
+                .handle(
+                    Request::Job {
+                        job: Job {
+                            brand: None,
+                            claimed: false,
+                            title: String::new(),
+                            signer: String::new(),
+                            documents: Vec::new(),
+                            ..job(Kind::Sign)
+                        },
+                        stage: Stage::Progress(Step::Connecting),
                     },
-                    stage: Stage::Progress(Step::Connecting),
-                },
-                cx,
-            );
+                    cx,
+                )
+                .await;
             return Ok(());
         }
         "progress-certificate" => Stage::Progress(Step::CheckingCertificate),
@@ -220,7 +228,7 @@ pub(crate) fn gallery(view: &str, cx: &mut App) -> Result<(), String> {
                     )))
                 },
             };
-            open_settings(dir, probe, cx);
+            open_settings(dir, probe, cx).await;
             return Ok(());
         }
         // pin-plain: a brand without a logo; pin-opaque: a brand that asks
@@ -307,13 +315,15 @@ pub(crate) fn gallery(view: &str, cx: &mut App) -> Result<(), String> {
     } else {
         Kind::Sign
     };
-    windows.handle(
-        Request::Job {
-            job: job(kind),
-            stage,
-        },
-        cx,
-    );
+    windows
+        .handle(
+            Request::Job {
+                job: job(kind),
+                stage,
+            },
+            cx,
+        )
+        .await;
     Ok(())
 }
 
@@ -322,17 +332,19 @@ mod tests {
     use gpui_kit::TestAppContext;
 
     use super::{GALLERY_VIEWS, gallery};
-    use crate::views::testing::setup;
+    use crate::views::testing::{block, setup};
 
     /// Every view the gallery lists opens: none falls through to another.
     #[gpui_kit::test]
     fn opens_every_view(cx: &mut TestAppContext) {
         setup(cx);
         for view in GALLERY_VIEWS {
+            assert_eq!(
+                block(gallery(view, &mut cx.to_async()), cx),
+                Ok(()),
+                "{view}"
+            );
             cx.update(|cx| {
-                assert_eq!(gallery(view, cx), Ok(()), "{view}");
-                // Closed before settings-checking's probe, which never
-                // ends, can start.
                 for window in cx.windows() {
                     let _ = window.update(cx, |_, window, _| window.remove_window());
                 }

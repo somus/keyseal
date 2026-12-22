@@ -147,7 +147,7 @@ mod tests {
     use gpui_kit::test::TestWindowExt;
     use gpui_kit::{AppContext, TestAppContext, VisualTestContext};
 
-    use crate::views::testing::{certificate, job, open_windows, probe, setup, temp_dir};
+    use crate::views::testing::{certificate, handle, job, open_windows, probe, setup, temp_dir};
 
     use super::MessageKind;
     use crate::bridge::{Request, Stage};
@@ -158,16 +158,15 @@ mod tests {
     #[gpui_kit::test]
     fn the_scrollbar_covers_the_message_only(cx: &mut TestAppContext) {
         let mut windows = setup(cx);
-        cx.update(|cx| {
-            windows.handle(
-                Request::Message {
-                    kind: MessageKind::Error,
-                    message: "The token was removed.".into(),
-                    reply: mpsc::channel().0,
-                },
-                cx,
-            )
-        });
+        handle(
+            &mut windows,
+            Request::Message {
+                kind: MessageKind::Error,
+                message: "The token was removed.".into(),
+                reply: mpsc::channel().0,
+            },
+            cx,
+        );
         let handle = open_windows(cx)[0];
         let message = cx
             .update_window(handle, |_, window, cx| {
@@ -184,38 +183,38 @@ mod tests {
     fn error_window_replaces_the_job_window(cx: &mut TestAppContext) {
         let mut windows = setup(cx);
         let (reply, _answer) = mpsc::channel();
-        cx.update(|cx| {
-            windows.handle(
-                Request::Job {
-                    job: job(),
-                    stage: Stage::Choose {
-                        certificates: vec![certificate("One"), certificate("Two")],
-                        reply,
-                    },
+        handle(
+            &mut windows,
+            Request::Job {
+                job: job(),
+                stage: Stage::Choose {
+                    certificates: vec![certificate("One"), certificate("Two")],
+                    reply,
                 },
-                cx,
-            )
-        });
+            },
+            cx,
+        );
         let message = format!(
             "{} Install your token's driver.",
             keyseal_core::modules::NO_DRIVER
         );
         let (reply, answer) = mpsc::channel();
-        cx.update(|cx| {
-            windows.handle(
-                Request::Message {
-                    kind: MessageKind::Error,
-                    message: message.clone(),
-                    reply,
-                },
-                cx,
-            )
-        });
+        handle(
+            &mut windows,
+            Request::Message {
+                kind: MessageKind::Error,
+                message: message.clone(),
+                reply,
+            },
+            cx,
+        );
         let dir = temp_dir("message-settings");
         let settings_dir = dir.clone();
         cx.update(|cx| {
             cx.on_action(move |_: &crate::OpenSettings, cx| {
-                open_settings(settings_dir.clone(), probe, cx)
+                let settings_dir = settings_dir.clone();
+                cx.spawn(async move |cx| open_settings(settings_dir, probe, cx).await)
+                    .detach();
             });
         });
         cx.run_until_parked();
@@ -258,16 +257,15 @@ mod tests {
             ),
             ("The token was removed.".to_owned(), false),
         ] {
-            cx.update(|cx| {
-                windows.handle(
-                    Request::Message {
-                        kind: MessageKind::Error,
-                        message,
-                        reply: mpsc::channel().0,
-                    },
-                    cx,
-                )
-            });
+            handle(
+                &mut windows,
+                Request::Message {
+                    kind: MessageKind::Error,
+                    message,
+                    reply: mpsc::channel().0,
+                },
+                cx,
+            );
             let handle = *open_windows(cx).last().unwrap();
             cx.update_window(handle, |_, window, cx| {
                 window.render_frame(cx);

@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedSender, unbounded};
-use gpui_kit::{App, KeyBinding, Menu, MenuItem, QuitMode, actions};
+use gpui_kit::{AsyncApp, KeyBinding, Menu, MenuItem, QuitMode, actions};
 use keyseal_core::doctor::Report;
 use keyseal_core::flow::Ui;
 
@@ -56,6 +56,9 @@ pub(crate) fn log(message: &str) {
 pub(crate) enum Event {
     /// A `keyseal://` link to run.
     Link(String),
+    /// Settings asked for, from the menu, its shortcut or an error, or as
+    /// the start.
+    OpenSettings,
     /// No link arrived within a second of an open-URL launch.
     NoLink,
     /// A request from the flow for the windows.
@@ -116,11 +119,13 @@ pub fn gallery(view: &str) {
         .run(move |cx| {
             gpui_kit::init(cx);
             cx.bind_keys(views::key_bindings());
-            if let Err(message) = views::gallery(&view, cx) {
-                eprintln!("{message}");
-                std::process::exit(2);
-            }
-            cx.activate(true);
+            cx.spawn(async move |cx| {
+                if let Err(message) = views::gallery(&view, cx).await {
+                    eprintln!("{message}");
+                    std::process::exit(2);
+                }
+            })
+            .detach();
         });
 }
 
@@ -181,10 +186,11 @@ pub fn launch(
         let preferences = keyseal_core::preferences::Preferences::load(&config_dir);
         native::set_translucent_windows(preferences.translucent_windows, cx);
         views::set_always_show_details(preferences.always_show_details, cx);
-        let settings_dir = config_dir.clone();
+        // Through the queue, since windows open asynchronously: a second
+        // request waits for the first one's window and focuses it.
         let settings_events = events.clone();
-        cx.on_action(move |_: &OpenSettings, cx| {
-            settings_only(settings_dir.clone(), probe, settings_events.clone(), cx)
+        cx.on_action(move |_: &OpenSettings, _| {
+            let _ = settings_events.unbounded_send(Event::OpenSettings);
         });
         cx.set_menus([Menu::new(strings::APP_NAME)
             .items([MenuItem::action(strings::SETTINGS_MENU_ITEM, OpenSettings)])]);
@@ -194,7 +200,9 @@ pub fn launch(
             Start::Link(link) => {
                 let _ = events.unbounded_send(Event::Link(link));
             }
-            Start::Settings => settings_only(config_dir.clone(), probe, events.clone(), cx),
+            Start::Settings => {
+                let _ = events.unbounded_send(Event::OpenSettings);
+            }
             Start::UrlEvent => {
                 let events = events.clone();
                 cx.spawn(async move |cx| {
@@ -211,34 +219,34 @@ pub fn launch(
         let mut exit_code = 0;
         cx.spawn(async move |cx| {
             while let Some(event) = incoming.next().await {
-                cx.update(|cx| match event {
+                match event {
                     Event::Link(link) if jobs.start() => {
                         start_job(link, windows.job_closed(), events.clone(), job)
                     }
-                    Event::Link(_) => windows.busy(cx),
-                    Event::NoLink if jobs.idle() => {
-                        settings_only(config_dir.clone(), probe, events.clone(), cx)
+                    Event::Link(_) => windows.busy(cx).await,
+                    Event::NoLink if !jobs.idle() => {}
+                    Event::NoLink | Event::OpenSettings => {
+                        settings_only(config_dir.clone(), probe, events.clone(), cx).await
                     }
-                    Event::NoLink => {}
-                    Event::Ui(request) => windows.handle(*request, cx),
+                    Event::Ui(request) => windows.handle(*request, cx).await,
                     Event::Finished => {
                         jobs.finished();
-                        windows.close_all(cx);
+                        cx.update(|cx| windows.close_all(cx));
                     }
                     Event::Done(code) => {
                         if jobs.done() {
-                            if !views::settings_open(cx) {
+                            if !cx.update(views::settings_open) {
                                 std::process::exit(code)
                             }
                             exit_code = code;
                         }
                     }
                     Event::SettingsClosed => {
-                        if cx.windows().is_empty() && jobs.idle() {
+                        if cx.update(|cx| cx.windows().is_empty()) && jobs.idle() {
                             std::process::exit(exit_code)
                         }
                     }
-                });
+                }
             }
         })
         .detach();
@@ -297,12 +305,19 @@ fn start_job(
 
 /// Opens the settings window; the app quits when the last window closes
 /// and no job is running.
-fn settings_only(config_dir: PathBuf, probe: Probe, events: UnboundedSender<Event>, cx: &mut App) {
-    views::open_settings(config_dir, probe, cx);
-    cx.on_window_closed(move |_, _| {
-        let _ = events.unbounded_send(Event::SettingsClosed);
-    })
-    .detach();
+async fn settings_only(
+    config_dir: PathBuf,
+    probe: Probe,
+    events: UnboundedSender<Event>,
+    cx: &mut AsyncApp,
+) {
+    views::open_settings(config_dir, probe, cx).await;
+    cx.update(|cx| {
+        cx.on_window_closed(move |_, _| {
+            let _ = events.unbounded_send(Event::SettingsClosed);
+        })
+        .detach();
+    });
 }
 
 /// The GPU the windows would render on, checked without opening a window:

@@ -104,7 +104,7 @@ mod tests {
     use gpui_kit::test::TestWindowExt;
     use gpui_kit::{AppContext, TestAppContext};
 
-    use crate::views::testing::{open_windows, pass_input_delay, setup};
+    use crate::views::testing::{handle, open_windows, pass_input_delay, setup};
 
     use crate::bridge::Request;
 
@@ -112,16 +112,15 @@ mod tests {
     fn trust_prompt_buttons_fit_the_window(cx: &mut TestAppContext) {
         let mut windows = setup(cx);
         for insecure in [false, true] {
-            cx.update(|cx| {
-                windows.handle(
-                    Request::Trust {
-                        host: "localhost:3000".into(),
-                        insecure,
-                        reply: mpsc::channel().0,
-                    },
-                    cx,
-                )
-            });
+            handle(
+                &mut windows,
+                Request::Trust {
+                    host: "localhost:3000".into(),
+                    insecure,
+                    reply: mpsc::channel().0,
+                },
+                cx,
+            );
             let handle = *open_windows(cx).last().unwrap();
             cx.update_window(handle, |_, window, cx| {
                 window.render_frame(cx);
@@ -142,16 +141,15 @@ mod tests {
     fn trust_prompt_shows_the_host_and_answers(cx: &mut TestAppContext) {
         let mut windows = setup(cx);
         let (reply, answer) = mpsc::channel();
-        cx.update(|cx| {
-            windows.handle(
-                Request::Trust {
-                    host: "localhost:3000".into(),
-                    insecure: true,
-                    reply,
-                },
-                cx,
-            )
-        });
+        handle(
+            &mut windows,
+            Request::Trust {
+                host: "localhost:3000".into(),
+                insecure: true,
+                reply,
+            },
+            cx,
+        );
         let handle = open_windows(cx)[0];
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
@@ -165,16 +163,15 @@ mod tests {
         assert_eq!(answer.recv(), Ok(false));
 
         let (reply, answer) = mpsc::channel();
-        cx.update(|cx| {
-            windows.handle(
-                Request::Trust {
-                    host: "dash.example.org".into(),
-                    insecure: false,
-                    reply,
-                },
-                cx,
-            )
-        });
+        handle(
+            &mut windows,
+            Request::Trust {
+                host: "dash.example.org".into(),
+                insecure: false,
+                reply,
+            },
+            cx,
+        );
         let handle = *open_windows(cx).last().unwrap();
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);

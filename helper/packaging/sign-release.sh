@@ -15,7 +15,7 @@
 #    (linux/make-apt-repo.sh) and that each deb adds that repository with
 #    the tagged source's apt keyring, the Windows exe and zip against the
 #    unsigned exe the release run built, and the macOS zip and disk image against its unsigned binaries
-#    (compare-bundle.sh), with their Developer ID or ad-hoc signature. The
+#    (compare-bundle.sh), with their Developer ID signature and notarization. The
 #    zip and the app must hold the third-party notices this script makes
 #    from the tagged source (third-party-notices.sh).
 # 3. Rebuilds the Linux binaries in the pinned container with this
@@ -266,10 +266,15 @@ mac="$draft/keyseal-helper-$version-macos-universal"
 "$src/helper/packaging/macos/compare-bundle.sh" "$mac.dmg" "$work/ci-unsigned" "$notices"
 ditto -x -k "$mac.zip" "$work/unzipped"
 app="$work/unzipped/KeySeal.app"
+# The maintainers' Apple Developer team.
+apple_team=J33J6HT58L
 signature="$(codesign -dv "$app" 2>&1)"
 if grep -qx 'Signature=adhoc' <<<"$signature"; then
+  # Releases up to 0.7.0 are, and --verify-only still checks them.
+  $verify_only || fail "the app is ad-hoc signed, not with the Developer ID"
   echo "Ad-hoc signed: not notarized (docs/code-signing-policy.md)."
 else
+  grep -qx "TeamIdentifier=$apple_team" <<<"$signature" || fail "the app is signed by another Apple team than $apple_team"
   grep -q 'source=Notarized Developer ID' <<<"$(spctl -a -vv "$app" 2>&1)" || fail "the app isn't notarized"
   spctl -a -vv -t open --context context:primary-signature "$mac.dmg" || fail "the disk image isn't notarized"
 fi

@@ -19,6 +19,12 @@ lines under the new version with the release date.
 
 ### [Unreleased][helper-unreleased]
 
+#### Changed
+
+- The Mac app and its disk image are signed with a Developer ID and
+  notarized by Apple, so macOS opens KeySeal without a visit to System
+  Settings.
+
 #### Security
 
 - `serde_json` is updated to 1.0.157 (RUSTSEC-2026-0650): crafted JSON from

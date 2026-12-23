@@ -73,16 +73,8 @@ procedure.
 
 ### Repository setup
 
-- The `release-macos` environment holds the macOS signing secrets
-  `APPLE_DEVELOPER_ID_P12` (base64 of the Developer ID Application
-  certificate and key), `APPLE_DEVELOPER_ID_P12_PASSWORD`,
-  `APPLE_API_KEY_P8` (the App Store Connect API key file's contents),
-  `APPLE_API_KEY_ID` and `APPLE_API_ISSUER`, and the variable
-  `APPLE_SIGNING_IDENTITY` ("Developer ID Application: Name (TEAMID)").
-  Until the project has a Developer ID, `APPLE_SIGNING_IDENTITY` is unset,
-  so the workflow ad-hoc signs the macOS app and disk image instead of
-  notarizing them, and Mac users approve the app once in System Settings,
-  Privacy & Security, Open Anyway.
+- The `release-macos` environment holds the macOS signing secrets. A
+  release stops without them ([Signing the Mac app](#signing-the-mac-app)).
 - The environments, rulesets and pinned keys, and why they are set so,
   are in the policy: [Release environments](code-signing-policy.md#release-environments),
   [Which commits are released](code-signing-policy.md#which-commits-are-released)
@@ -90,6 +82,35 @@ procedure.
   changing any of them.
 - No other release in this repository may be marked latest:
   [catalogue/README.md](../catalogue/README.md#publishing).
+
+### Signing the Mac app
+
+The release workflow signs `KeySeal.app` and the disk image with the
+project's Developer ID and has Apple notarize both, with these secrets of
+the `release-macos` environment:
+
+| Secret | Holds |
+| --- | --- |
+| `APPLE_DEVELOPER_ID_P12` | the Developer ID Application certificate with its private key, exported from Keychain Access as a `.p12` file, in base64 |
+| `APPLE_DEVELOPER_ID_P12_PASSWORD` | the password given at the export |
+| `APPLE_API_KEY_P8` | the text of an App Store Connect API key's `.p8` file, for the notary |
+| `APPLE_API_KEY_ID` | that key's ID |
+| `APPLE_API_ISSUER` | the issuer ID shown above the keys in App Store Connect |
+
+```sh
+base64 -i certificate.p12 | gh secret set APPLE_DEVELOPER_ID_P12 --env release-macos
+gh secret set APPLE_DEVELOPER_ID_P12_PASSWORD --env release-macos
+gh secret set APPLE_API_KEY_P8 --env release-macos <AuthKey_XXXXXXXXXX.p8
+gh secret set APPLE_API_KEY_ID --env release-macos
+gh secret set APPLE_API_ISSUER --env release-macos
+```
+
+`sign-release.sh` requires the signature to be of the Apple team it names in
+`apple_team`; a certificate of another team needs that changed first.
+
+The workflow waits an hour for Apple's answer on the app and again on the
+disk image. When Apple takes longer, the job fails and names the
+submission: run it again once `xcrun notarytool info <id>` says Accepted.
 
 ### Steps
 
@@ -101,8 +122,8 @@ procedure.
    and runs steps 4 and 5. The rest of this section is what those steps
    do, and how to run them by hand.
 3. The `release` workflow builds the four platforms (Linux on x64 and
-   arm64), signs the macOS app and disk image (ad hoc until the project
-   has a Developer ID, then notarized), and creates a draft release with:
+   arm64), signs and notarizes the macOS app and disk image, and creates
+   a draft release with:
    - `keyseal-helper-<v>-macos-universal.dmg` (download) and `.zip` (update)
    - `keyseal-helper-<v>-windows-x64.zip` (download) and `.exe` (update)
    - `keyseal-helper-<v>-linux-x64.tar.gz` and `keyseal_<v>_amd64.deb`

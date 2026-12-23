@@ -58,6 +58,8 @@ if [ -n "$worker" ]; then
 fi
 sign "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
+# A build that doesn't start under its signature isn't sent to Apple.
+"$app/Contents/MacOS/keyseal" --version
 if [ "${NOTARIZE:-}" = 1 ]; then
   "$here/notarize.sh" "$app"
 fi

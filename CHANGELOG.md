@@ -19,6 +19,8 @@ lines under the new version with the release date.
 
 ### [Unreleased][helper-unreleased]
 
+### [0.8.0][helper-0.8.0] - 2026-12-23
+
 #### Added
 
 - The arrow keys move the choice in the lists of tokens and certificates.
@@ -670,7 +672,8 @@ The catalogue is published as the `catalogue` release; its version is the
   mToken CryptoID, InnaIT Key (PK32XX), SafeNet eToken 5110 and eToken PRO
   72K / SafeNet eToken 5100, and TrustKey.
 
-[helper-unreleased]: https://github.com/somus/keyseal/compare/helper-v0.7.0...HEAD
+[helper-unreleased]: https://github.com/somus/keyseal/compare/helper-v0.8.0...HEAD
+[helper-0.8.0]: https://github.com/somus/keyseal/releases/tag/helper-v0.8.0
 [helper-0.7.0]: https://github.com/somus/keyseal/releases/tag/helper-v0.7.0
 [helper-0.6.1]: https://github.com/somus/keyseal/releases/tag/helper-v0.6.1
 [helper-0.6.0]: https://github.com/somus/keyseal/releases/tag/helper-v0.6.0

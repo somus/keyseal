@@ -25,6 +25,11 @@ lines under the new version with the release date.
   notarized by Apple, so macOS opens KeySeal without a visit to System
   Settings.
 
+#### Security
+
+- `serde_json` is updated to 1.0.157 (RUSTSEC-2026-0650): crafted JSON from
+  a server could overflow the stack while it was parsed.
+
 ### [0.7.0][helper-0.7.0] - 2026-11-27
 
 #### Added

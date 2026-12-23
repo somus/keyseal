@@ -19,6 +19,12 @@ lines under the new version with the release date.
 
 ### [Unreleased][helper-unreleased]
 
+#### Added
+
+- The arrow keys move the choice in the lists of tokens and certificates.
+- Screen readers announce each step of a job and a wrong PIN, and say whether
+  the technical details are open.
+
 #### Security
 
 - `serde_json` is updated to 1.0.157 (RUSTSEC-2026-0650): crafted JSON from

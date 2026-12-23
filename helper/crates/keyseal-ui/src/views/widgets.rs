@@ -6,12 +6,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::component::button::Button;
+use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::scroll::{ScrollableElement, ScrollbarHandle};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme, Icon, Sizable, h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, Bounds, Context, Div, FocusHandle, Hsla, InteractiveElement, IntoElement,
-    ParentElement, Pixels, Point, RenderImage, Role, ScrollHandle, SharedString, Size,
+    ParentElement, Pixels, Point, RenderImage, Role, ScrollHandle, SharedString, Size, Stateful,
     StatefulInteractiveElement, Styled, Subscription, Task, TestSupportExt, Window, div, img,
     prelude::FluentBuilder, px, rems,
 };
@@ -304,19 +305,32 @@ pub(super) fn site_heading(host: SharedString, ask: &'static str, cx: &App) -> i
         .child(div().text_color(cx.theme().muted_foreground).child(ask))
 }
 
-/// A spinner beside what the job is doing, read out as that text.
+/// Text a screen reader announces when it appears and whenever it changes, or
+/// at once with `urgent`, interrupting what it is reading. The outer element
+/// has no role, so a screen reader meets only the region inside; its label is
+/// for tests, which can't see the region.
+pub(super) fn announced(
+    id: &'static str,
+    text: impl Into<SharedString>,
+    urgent: bool,
+) -> Stateful<Div> {
+    let text = text.into();
+    let region = LiveRegion::new("announced", text.clone());
+    div()
+        .id(id)
+        .aria_label(text)
+        .child(if urgent { region.assertive() } else { region })
+}
+
+/// A spinner beside what the job is doing, announced as it changes.
 pub(super) fn progress_line(text: SharedString, cx: &App) -> impl IntoElement {
     let muted = cx.theme().muted_foreground;
     h_flex()
-        .id("progress")
-        .role(Role::Status)
-        .aria_label(text.clone())
         .gap_2()
         .text_sm()
         .text_color(muted)
         .child(Spinner::new().small().color(muted))
-        .child(text)
-        .test_support()
+        .child(announced("progress", text, false).test_support())
 }
 
 /// How long a window's confirming button stays disabled after the window

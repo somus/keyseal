@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use gpui_kit::base::RadioGroup;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::radio::Radio;
@@ -20,8 +21,8 @@ use keyseal_core::token::TokenSummary;
 use zeroize::Zeroizing;
 
 use super::widgets::{
-    InputDelay, ScrollArea, banner, button_bar, field, group, icon, icon_tile, insecure_banner,
-    logo_tile, note, progress_line, scrolling, site_heading, window_frame,
+    InputDelay, ScrollArea, announced, banner, button_bar, field, group, icon, icon_tile,
+    insecure_banner, logo_tile, note, progress_line, scrolling, site_heading, window_frame,
 };
 use super::{CONTEXT, Cancel, Submit};
 use crate::bridge::{Job, Stage};
@@ -53,13 +54,9 @@ pub(super) fn job_title(job: &Job) -> &'static str {
 
 /// Under the PIN field when the token refused the PIN entered last.
 fn wrong_pin_line(cx: &App) -> impl IntoElement {
-    div()
-        .id("pin-wrong")
-        .role(Role::Alert)
-        .aria_label(strings::PIN_WRONG)
+    announced("pin-wrong", strings::PIN_WRONG, true)
         .text_sm()
         .text_color(cx.theme().danger)
-        .child(strings::PIN_WRONG)
         .test_support()
 }
 
@@ -363,7 +360,8 @@ impl JobWindow {
 
     /// `body` with the note `(id, text)` above a list to choose one from:
     /// a radio row per `(label, accessible label, muted lines)`, whose ids
-    /// are `row_id` and its index. The row clicked is the one selected.
+    /// are `row_id` and its index. The row clicked, or reached with the arrow
+    /// keys, is the one selected.
     fn choices(
         &self,
         body: Div,
@@ -380,7 +378,7 @@ impl JobWindow {
                 .child(note(text, cx))
                 .test_support(),
         )
-        .child(group(
+        .child(RadioGroup::new(row_id).aria_label(text).child(group(
             rows.enumerate().map(|(index, (label, accessible, lines))| {
                 h_flex()
                     .gap_3()
@@ -408,7 +406,7 @@ impl JobWindow {
                     .into_any_element()
             }),
             cx,
-        ))
+        )))
     }
 
     fn stage_body(&self, cx: &mut Context<Self>) -> Div {
@@ -721,6 +719,7 @@ impl Render for JobWindow {
                                                     } else {
                                                         strings::SHOW_DETAILS
                                                     })
+                                                    .aria_expanded(self.details)
                                                     .on_click(cx.listener(|this, _, _, cx| {
                                                         this.details = !this.details;
                                                         cx.notify();
@@ -911,6 +910,68 @@ mod tests {
         assert_eq!(answer.recv(), Ok(Some(1)));
     }
 
+    /// The rows are one Tab stop, the arrow keys move the choice, and Enter
+    /// still doesn't confirm it. A row out of view scrolls into it.
+    #[gpui_kit::test]
+    fn arrow_keys_choose_a_certificate(cx: &mut TestAppContext) {
+        let mut windows = setup(cx);
+        let (reply, answer) = mpsc::channel();
+        request(
+            &mut windows,
+            Request::Job {
+                job: job(),
+                stage: Stage::Choose {
+                    certificates: (0..20)
+                        .map(|n| certificate(&format!("Signer {n}")))
+                        .collect(),
+                    reply,
+                },
+            },
+            cx,
+        );
+        let handle = *open_windows(cx).last().unwrap();
+        pass_input_delay(cx);
+        let row = |index: usize| ("certificate", index);
+        let mut press = |key: &str| {
+            cx.update_window(handle, |_, window, cx| {
+                window.render_frame(cx);
+                window.press(key, cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+            cx.update_window(handle, |_, window, cx| window.render_frame(cx))
+                .unwrap();
+            cx.update_window(handle, |_, window, _| {
+                let chosen: Vec<usize> = (0..20)
+                    .filter(|&index| window.find(row(index)).checked() == Some(true))
+                    .collect();
+                let focused: Vec<usize> = (0..20)
+                    .filter(|&index| window.find(row(index)).focused() == Some(true))
+                    .collect();
+                (chosen, focused)
+            })
+            .unwrap()
+        };
+        assert_eq!(press("tab"), (vec![0], vec![0]));
+        assert_eq!(press("down"), (vec![1], vec![1]));
+        assert_eq!(press("up"), (vec![0], vec![0]));
+        assert_eq!(press("enter"), (vec![0], vec![0]));
+        // Past the first row is the last one.
+        assert_eq!(press("up"), (vec![19], vec![19]));
+        // The next Tab leaves the rows.
+        assert_eq!(press("tab"), (vec![19], vec![]));
+        assert!(answer.try_recv().is_err());
+        cx.update_window(handle, |_, window, cx| {
+            window.render_frame(cx);
+            let (last, submit) = (window.find(row(19)), window.find("submit"));
+            assert!(last.visible());
+            assert!(last.bounds().bottom() <= submit.bounds().top());
+            window.click("submit", cx);
+        })
+        .unwrap();
+        assert_eq!(answer.recv(), Ok(Some(19)));
+    }
+
     /// Each token row names the token, its model and serial number and the
     /// names it shows, to the eye and to a screen reader; the row clicked
     /// is the one chosen. The PIN prompt then names that token.
@@ -1058,8 +1119,10 @@ mod tests {
             // The certificate and the digest wait behind the details button.
             assert!(window.try_find("certificate").is_none());
             assert!(window.try_find("digest").is_none());
+            assert_eq!(window.find("details").expanded(), Some(false));
             window.click("details", cx);
             window.render_frame(cx);
+            assert_eq!(window.find("details").expanded(), Some(true));
             assert_eq!(
                 window.find("certificate").label(),
                 Some(format!("{}: CN=A. Signer", strings::CERTIFICATE).as_str())
@@ -1482,6 +1545,37 @@ mod tests {
         })
         .unwrap();
         assert_eq!(answer.recv().unwrap().unwrap().as_str(), "1234");
+    }
+
+    /// A screen reader meets a step and a wrong PIN once each, as the status
+    /// that announces them, and knows whether the details are open.
+    #[gpui_kit::test]
+    fn a_screen_reader_meets_each_status_once(cx: &mut TestAppContext) {
+        let mut windows = setup(cx);
+        let mut tree = |stage| {
+            request(&mut windows, Request::Job { job: job(), stage }, cx);
+            let handle = open_windows(cx)[0];
+            let mut window = VisualTestContext::from_window(handle, cx);
+            window.simulate_accessibility_activation();
+            window.update(|window, cx| {
+                window.render_frame(cx);
+                window.debug_a11y_tree_json().expect("accessibility tree")
+            })
+        };
+        // The region carries its text as its label and as its value.
+        let progress = tree(Stage::Progress(Step::CheckingCertificate));
+        let text = "Checking your certificate with dash.example.org...";
+        assert_eq!(progress.matches(text).count(), 2, "{progress}");
+        let pin = tree(Stage::Pin {
+            certificate: Some("CN=A. Signer".into()),
+            digests: Some(vec![DIGEST.into()]),
+            pin_pad: false,
+            token: None,
+            warning: None,
+            wrong_pin: true,
+            reply: mpsc::channel().0,
+        });
+        assert_eq!(pin.matches(strings::PIN_WRONG).count(), 2, "{pin}");
     }
 
     /// Cancel closes the job window at once, during a step or at a prompt,

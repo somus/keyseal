@@ -25,6 +25,11 @@ lines under the new version with the release date.
 - Screen readers announce each step of a job and a wrong PIN, and say whether
   the technical details are open.
 
+#### Fixed
+
+- Screen readers read out the document's title, the signer, the certificate,
+  the digest, a batch's documents, and the version and token rows in Settings.
+
 #### Security
 
 - `serde_json` is updated to 1.0.157 (RUSTSEC-2026-0650): crafted JSON from

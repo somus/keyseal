@@ -22,7 +22,8 @@ use zeroize::Zeroizing;
 
 use super::widgets::{
     InputDelay, ScrollArea, announced, banner, button_bar, field, group, icon, icon_tile,
-    insecure_banner, logo_tile, note, progress_line, scrolling, site_heading, window_frame,
+    insecure_banner, logo_tile, note, progress_line, read_as, scrolling, site_heading,
+    window_frame,
 };
 use super::{CONTEXT, Cancel, Submit};
 use crate::bridge::{Job, Stage};
@@ -132,9 +133,7 @@ fn document_list(
                 Some(digest) => format!("{title}: {digest}"),
                 None => title.clone(),
             };
-            h_flex()
-                .id(("document", index))
-                .aria_label(SharedString::from(label))
+            read_as(h_flex().id(("document", index)), label)
                 .items_start()
                 .gap_3()
                 .px_3()
@@ -765,8 +764,8 @@ mod tests {
     use keyseal_core::token::TokenSummary;
 
     use crate::views::testing::{
-        DIGEST, block, certificate, job, open_windows, pass_input_delay, probe, request, setup,
-        temp_dir,
+        DIGEST, accessibility_tree, block, certificate, job, open_windows, pass_input_delay, probe,
+        reads_out, request, setup, temp_dir,
     };
 
     use super::group_digest;
@@ -1112,7 +1111,7 @@ mod tests {
             window.render_frame(cx);
             assert_eq!(window.find("host").label(), Some("dash.example.org"));
             assert_eq!(
-                window.find("title").label(),
+                window.find("title").value(),
                 Some(format!("{}: Lease agreement", strings::TITLE).as_str())
             );
             assert_eq!(window.find("pin").focused(), Some(true));
@@ -1124,11 +1123,11 @@ mod tests {
             window.render_frame(cx);
             assert_eq!(window.find("details").expanded(), Some(true));
             assert_eq!(
-                window.find("certificate").label(),
+                window.find("certificate").value(),
                 Some(format!("{}: CN=A. Signer", strings::CERTIFICATE).as_str())
             );
             assert_eq!(
-                window.find("digest").label(),
+                window.find("digest").value(),
                 Some(format!("{}: {DIGEST}", strings::DIGEST).as_str())
             );
             assert!(window.try_find("pin-warning").is_some());
@@ -1416,11 +1415,11 @@ mod tests {
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             assert_eq!(
-                window.find("title").label(),
+                window.find("title").value(),
                 Some("20 documents: Board pack")
             );
             // The titles show without the details; the digests don't.
-            assert_eq!(window.find(("document", 1_usize)).label(), Some("Minutes"));
+            assert_eq!(window.find(("document", 1_usize)).value(), Some("Minutes"));
             assert!(window.try_find("certificate").is_none());
             window.click("details", cx);
             window.render_frame(cx);
@@ -1430,7 +1429,7 @@ mod tests {
             for (index, title) in batch.documents.iter().enumerate() {
                 let expected = format!("{title}: {}", digests[index]);
                 assert_eq!(
-                    window.find(("document", index)).label(),
+                    window.find(("document", index)).value(),
                     Some(expected.as_str())
                 );
             }
@@ -1461,7 +1460,7 @@ mod tests {
         );
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
-            assert_eq!(window.find(("document", 1_usize)).label(), Some("Minutes"));
+            assert_eq!(window.find(("document", 1_usize)).value(), Some("Minutes"));
             assert!(window.try_find("certificate").is_none());
         })
         .unwrap();
@@ -1504,7 +1503,7 @@ mod tests {
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             assert_eq!(
-                window.find("title").label(),
+                window.find("title").value(),
                 Some(format!("{}: Lease agreement", strings::TITLE).as_str())
             );
             assert_eq!(
@@ -1547,35 +1546,45 @@ mod tests {
         assert_eq!(answer.recv().unwrap().unwrap().as_str(), "1234");
     }
 
-    /// A screen reader meets a step and a wrong PIN once each, as the status
-    /// that announces them, and knows whether the details are open.
+    /// A screen reader meets the job, its certificate and digests, each step
+    /// and a wrong PIN once each.
     #[gpui_kit::test]
-    fn a_screen_reader_meets_each_status_once(cx: &mut TestAppContext) {
+    fn a_screen_reader_meets_everything_once(cx: &mut TestAppContext) {
         let mut windows = setup(cx);
-        let mut tree = |stage| {
-            request(&mut windows, Request::Job { job: job(), stage }, cx);
-            let handle = open_windows(cx)[0];
-            let mut window = VisualTestContext::from_window(handle, cx);
-            window.simulate_accessibility_activation();
-            window.update(|window, cx| {
-                window.render_frame(cx);
-                window.debug_a11y_tree_json().expect("accessibility tree")
-            })
+        cx.update(|cx| super::set_always_show_details(true, cx));
+        let mut tree = |job, stage| {
+            request(&mut windows, Request::Job { job, stage }, cx);
+            accessibility_tree(open_windows(cx)[0], cx)
         };
-        // The region carries its text as its label and as its value.
-        let progress = tree(Stage::Progress(Step::CheckingCertificate));
-        let text = "Checking your certificate with dash.example.org...";
-        assert_eq!(progress.matches(text).count(), 2, "{progress}");
-        let pin = tree(Stage::Pin {
+        let pin = |digests| Stage::Pin {
             certificate: Some("CN=A. Signer".into()),
-            digests: Some(vec![DIGEST.into()]),
+            digests: Some(digests),
             pin_pad: false,
             token: None,
             warning: None,
             wrong_pin: true,
             reply: mpsc::channel().0,
-        });
-        assert_eq!(pin.matches(strings::PIN_WRONG).count(), 2, "{pin}");
+        };
+        let progress = tree(job(), Stage::Progress(Step::CheckingCertificate));
+        let one = tree(job(), pin(vec![DIGEST.into()]));
+        let mut batch = job();
+        batch.documents.push("Annexure".into());
+        let batch = tree(batch, pin(vec![DIGEST.into(), DIGEST.into()]));
+        for (tree, text) in [
+            (
+                &progress,
+                "Checking your certificate with dash.example.org...".to_owned(),
+            ),
+            (&one, format!("{}: Lease agreement", strings::TITLE)),
+            (&one, format!("{}: A. Signer", strings::SIGNER)),
+            (&one, format!("{}: CN=A. Signer", strings::CERTIFICATE)),
+            (&one, format!("{}: {DIGEST}", strings::DIGEST)),
+            (&one, strings::PIN_WRONG.to_owned()),
+            (&batch, format!("Lease agreement: {DIGEST}")),
+            (&batch, format!("Annexure: {DIGEST}")),
+        ] {
+            assert!(reads_out(tree, &text), "{text}: {tree}");
+        }
     }
 
     /// Cancel closes the job window at once, during a step or at a prompt,

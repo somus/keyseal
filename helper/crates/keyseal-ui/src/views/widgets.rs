@@ -170,6 +170,16 @@ pub(super) fn group(rows: impl IntoIterator<Item = AnyElement>, cx: &App) -> Div
         }))
 }
 
+/// `element` as text a screen reader reads out as `text`. GPUI keeps an
+/// element without a role from screen readers, whatever its label, and names
+/// this role by its value.
+pub(super) fn read_as<E: StatefulInteractiveElement>(
+    element: E,
+    text: impl Into<SharedString>,
+) -> E {
+    element.role(Role::Label).aria_value(text)
+}
+
 /// A group's row: an icon, then a label over its value, read out as
 /// "label: value". With `shown`, that text stands for the value on screen,
 /// in the monospace font.
@@ -208,9 +218,7 @@ pub(super) fn field(
                         .child(label.clone()),
                 )
                 .child(
-                    div()
-                        .id(id)
-                        .aria_label(SharedString::from(format!("{label}: {value}")))
+                    read_as(div().id(id), format!("{label}: {value}"))
                         .when(mono, |this| {
                             this.font_family(cx.theme().mono_font_family.clone())
                                 .text_sm()

@@ -1,6 +1,7 @@
 //! What the windows' tests share.
 
-use gpui_kit::{AnyWindowHandle, TestAppContext};
+use gpui_kit::test::TestWindowExt;
+use gpui_kit::{AnyWindowHandle, TestAppContext, VisualTestContext};
 use keyseal_core::certificate::CertificateSummary;
 use keyseal_core::protocol::Kind;
 
@@ -60,6 +61,21 @@ pub(super) fn request(windows: &mut Windows, request: Request, cx: &TestAppConte
 
 pub(super) fn open_windows(cx: &mut TestAppContext) -> Vec<AnyWindowHandle> {
     cx.update(|cx| cx.windows())
+}
+
+/// The accessibility tree `window` hands to a screen reader, as JSON.
+pub(super) fn accessibility_tree(window: AnyWindowHandle, cx: &TestAppContext) -> String {
+    let mut window = VisualTestContext::from_window(window, cx);
+    window.simulate_accessibility_activation();
+    window.update(|window, cx| {
+        window.render_frame(cx);
+        window.debug_a11y_tree_json().expect("accessibility tree")
+    })
+}
+
+/// Whether a screen reader reads out `text` in `tree`, exactly once.
+pub(super) fn reads_out(tree: &str, text: &str) -> bool {
+    tree.matches(&format!("\"value\": \"{text}\"")).count() == 1
 }
 
 /// Lets [`INPUT_DELAY`] pass, after which confirming buttons respond.

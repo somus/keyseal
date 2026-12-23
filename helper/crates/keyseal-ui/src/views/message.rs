@@ -11,7 +11,7 @@ use gpui_kit::{
 };
 use keyseal_core::modules;
 
-use super::widgets::{ScrollArea, alert, button_bar, icon_tile, scrolling, window_frame};
+use super::widgets::{ScrollArea, alert, button_bar, icon_tile, read_as, scrolling, window_frame};
 use super::{CONTEXT, Cancel, Submit};
 use crate::{native, strings};
 
@@ -110,9 +110,7 @@ impl Render for MessageWindow {
                                 self.no_driver,
                                 |this| {
                                     this.child(
-                                        div()
-                                            .id("doctor-hint")
-                                            .aria_label(strings::DOCTOR_HINT)
+                                        read_as(div().id("doctor-hint"), strings::DOCTOR_HINT)
                                             .text_color(cx.theme().muted_foreground)
                                             .child(strings::DOCTOR_HINT)
                                             .test_support(),

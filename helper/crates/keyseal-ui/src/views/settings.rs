@@ -16,7 +16,9 @@ use keyseal_core::preferences::Preferences;
 use keyseal_core::trust::{Record, TrustStore};
 
 use super::job::set_always_show_details;
-use super::widgets::{ScrollArea, field, group, icon, note, scrolling, secondary, window_frame};
+use super::widgets::{
+    ScrollArea, field, group, icon, note, read_as, scrolling, secondary, window_frame,
+};
 use super::{CONTEXT, Cancel, open};
 use crate::{Probe, native, strings};
 
@@ -82,17 +84,14 @@ fn about(cx: &App) -> AnyElement {
                         .child(strings::APP_NAME),
                 )
                 .child(
-                    div()
-                        .id("version")
-                        .aria_label(SharedString::from(format!(
-                            "{}: {}",
-                            strings::VERSION,
-                            keyseal_core::VERSION
-                        )))
-                        .text_sm()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(format!("{} {}", strings::VERSION, keyseal_core::VERSION))
-                        .test_support(),
+                    read_as(
+                        div().id("version"),
+                        format!("{}: {}", strings::VERSION, keyseal_core::VERSION),
+                    )
+                    .text_sm()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(format!("{} {}", strings::VERSION, keyseal_core::VERSION))
+                    .test_support(),
                 ),
         )
         .into_any_element()
@@ -223,9 +222,7 @@ fn status_row(
     } else {
         SharedString::from(format!("{title}: {}", lines.join(", ")))
     };
-    h_flex()
-        .id(id.into())
-        .aria_label(label)
+    read_as(h_flex().id(id.into()), label)
         .items_start()
         .gap_3()
         .px_3()
@@ -607,7 +604,9 @@ mod tests {
 
     use keyseal_core::doctor::Status;
 
-    use crate::views::testing::{block, open_windows, probe, setup, temp_dir};
+    use crate::views::testing::{
+        accessibility_tree, block, open_windows, probe, reads_out, setup, temp_dir,
+    };
 
     use crate::strings;
     use crate::views::open_settings;
@@ -630,10 +629,18 @@ mod tests {
         block(open_settings(settings_dir, probe, &mut cx.to_async()), cx);
         assert_eq!(open_windows(cx).len(), 1);
         let handle = open_windows(cx)[0];
+        cx.run_until_parked();
+        let tree = accessibility_tree(handle, cx);
+        for text in [
+            format!("{}: {}", strings::VERSION, keyseal_core::VERSION),
+            format!("{}: {}", strings::TOKEN_READY, strings::TOKEN_READY_NOTE),
+        ] {
+            assert!(reads_out(&tree, &text), "{text}: {tree}");
+        }
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             assert_eq!(
-                window.find("version").label(),
+                window.find("version").value(),
                 Some(format!("{}: {}", strings::VERSION, keyseal_core::VERSION).as_str())
             );
             window.click("forget https://dash.example.org", cx);
@@ -653,7 +660,7 @@ mod tests {
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             assert_eq!(
-                window.find("tokens-status").label(),
+                window.find("tokens-status").value(),
                 Some(strings::CHECKING_TOKENS)
             );
             assert_eq!(window.find("refresh").disabled(), Some(true));
@@ -665,11 +672,11 @@ mod tests {
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             assert_eq!(
-                window.find("tokens-status").label(),
+                window.find("tokens-status").value(),
                 Some(format!("{}: {}", strings::TOKEN_READY, strings::TOKEN_READY_NOTE).as_str())
             );
             assert_eq!(
-                window.find("token HyperSecu HYP2003").label(),
+                window.find("token HyperSecu HYP2003").value(),
                 Some(
                     format!(
                         "HyperSecu HYP2003: {}, libcastle.dylib",
@@ -699,7 +706,7 @@ mod tests {
             window.click("refresh", cx);
             window.render_frame(cx);
             assert_eq!(
-                window.find("tokens-status").label(),
+                window.find("tokens-status").value(),
                 Some(strings::CHECKING_TOKENS)
             );
         })

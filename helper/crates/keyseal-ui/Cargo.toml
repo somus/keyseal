@@ -3,7 +3,7 @@ name = "keyseal-ui"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-# The GPUI snapshot uses library features stabilised in Rust 1.93.
+# GPUI uses library features stabilised in Rust 1.93.
 rust-version = "1.93"
 
 [dependencies]

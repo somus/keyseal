@@ -6,7 +6,7 @@ use keyseal_core::protocol::Kind;
 
 use keyseal_core::doctor::{Report, Status};
 
-use crate::bridge::{Brand, Job};
+use crate::bridge::{Brand, Job, Request};
 use crate::views::sample::sample_report;
 use crate::views::widgets::INPUT_DELAY;
 use crate::views::{Windows, key_bindings};
@@ -47,6 +47,15 @@ pub(super) fn job() -> Job {
         signer: "A. Signer".into(),
         documents: vec!["Lease agreement".into()],
     }
+}
+
+/// Runs `future`, which opens a window, to its end.
+pub(super) fn block<R>(future: impl Future<Output = R>, cx: &TestAppContext) -> R {
+    cx.foreground_executor().block_test(future)
+}
+
+pub(super) fn request(windows: &mut Windows, request: Request, cx: &TestAppContext) {
+    block(windows.handle(request, &mut cx.to_async()), cx)
 }
 
 pub(super) fn open_windows(cx: &mut TestAppContext) -> Vec<AnyWindowHandle> {

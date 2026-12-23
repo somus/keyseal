@@ -766,7 +766,8 @@ mod tests {
     use keyseal_core::token::TokenSummary;
 
     use crate::views::testing::{
-        DIGEST, certificate, job, open_windows, pass_input_delay, probe, setup, temp_dir,
+        DIGEST, block, certificate, job, open_windows, pass_input_delay, probe, request, setup,
+        temp_dir,
     };
 
     use super::group_digest;
@@ -779,20 +780,19 @@ mod tests {
     #[gpui_kit::test]
     fn a_long_list_of_certificates_stays_below_the_job(cx: &mut TestAppContext) {
         let mut windows = setup(cx);
-        cx.update(|cx| {
-            windows.handle(
-                Request::Job {
-                    job: job(),
-                    stage: Stage::Choose {
-                        certificates: (1..=12)
-                            .map(|n| certificate(&format!("Signer {n}")))
-                            .collect(),
-                        reply: mpsc::channel().0,
-                    },
+        request(
+            &mut windows,
+            Request::Job {
+                job: job(),
+                stage: Stage::Choose {
+                    certificates: (1..=12)
+                        .map(|n| certificate(&format!("Signer {n}")))
+                        .collect(),
+                    reply: mpsc::channel().0,
                 },
-                cx,
-            )
-        });
+            },
+            cx,
+        );
         let handle = *open_windows(cx).last().unwrap();
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
@@ -810,18 +810,17 @@ mod tests {
     #[gpui_kit::test]
     fn a_job_that_fits_does_not_scroll(cx: &mut TestAppContext) {
         let mut windows = setup(cx);
-        cx.update(|cx| {
-            windows.handle(
-                Request::Job {
-                    job: job(),
-                    stage: Stage::Choose {
-                        certificates: vec![certificate("ASHA RAO"), certificate("A. SIGNER")],
-                        reply: mpsc::channel().0,
-                    },
+        request(
+            &mut windows,
+            Request::Job {
+                job: job(),
+                stage: Stage::Choose {
+                    certificates: vec![certificate("ASHA RAO"), certificate("A. SIGNER")],
+                    reply: mpsc::channel().0,
                 },
-                cx,
-            )
-        });
+            },
+            cx,
+        );
         let handle = *open_windows(cx).last().unwrap();
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
@@ -838,23 +837,22 @@ mod tests {
     #[gpui_kit::test]
     fn the_scrollbar_stops_above_the_pin_field(cx: &mut TestAppContext) {
         let mut windows = setup(cx);
-        cx.update(|cx| {
-            windows.handle(
-                Request::Job {
-                    job: job(),
-                    stage: Stage::Pin {
-                        certificate: None,
-                        digests: None,
-                        pin_pad: false,
-                        token: None,
-                        warning: None,
-                        wrong_pin: false,
-                        reply: mpsc::channel().0,
-                    },
+        request(
+            &mut windows,
+            Request::Job {
+                job: job(),
+                stage: Stage::Pin {
+                    certificate: None,
+                    digests: None,
+                    pin_pad: false,
+                    token: None,
+                    warning: None,
+                    wrong_pin: false,
+                    reply: mpsc::channel().0,
                 },
-                cx,
-            )
-        });
+            },
+            cx,
+        );
         let handle = *open_windows(cx).last().unwrap();
         let pin = cx
             .update_window(handle, |_, window, cx| {
@@ -884,18 +882,17 @@ mod tests {
             ..certificate("ASHA RAO")
         };
         let (reply, answer) = mpsc::channel();
-        cx.update(|cx| {
-            windows.handle(
-                Request::Job {
-                    job: job(),
-                    stage: Stage::Choose {
-                        certificates: vec![certificate("ASHA RAO"), renewed],
-                        reply,
-                    },
+        request(
+            &mut windows,
+            Request::Job {
+                job: job(),
+                stage: Stage::Choose {
+                    certificates: vec![certificate("ASHA RAO"), renewed],
+                    reply,
                 },
-                cx,
-            )
-        });
+            },
+            cx,
+        );
         let handle = *open_windows(cx).last().unwrap();
         pass_input_delay(cx);
         cx.update_window(handle, |_, window, cx| {
@@ -927,30 +924,29 @@ mod tests {
             names: names.iter().map(|name| name.to_string()).collect(),
         };
         let (reply, answer) = mpsc::channel();
-        cx.update(|cx| {
-            windows.handle(
-                Request::Job {
-                    job: job(),
-                    stage: Stage::ChooseToken {
-                        tokens: vec![
-                            token("Office", &["ASHA RAO"]),
-                            token("Home", &[]),
-                            TokenSummary {
-                                serial: String::new(),
-                                ..token("Spare", &[])
-                            },
-                            TokenSummary {
-                                label: "Feitian ePass2003".into(),
-                                serial: "77".into(),
-                                ..token("", &[])
-                            },
-                        ],
-                        reply,
-                    },
+        request(
+            &mut windows,
+            Request::Job {
+                job: job(),
+                stage: Stage::ChooseToken {
+                    tokens: vec![
+                        token("Office", &["ASHA RAO"]),
+                        token("Home", &[]),
+                        TokenSummary {
+                            serial: String::new(),
+                            ..token("Spare", &[])
+                        },
+                        TokenSummary {
+                            label: "Feitian ePass2003".into(),
+                            serial: "77".into(),
+                            ..token("", &[])
+                        },
+                    ],
+                    reply,
                 },
-                cx,
-            )
-        });
+            },
+            cx,
+        );
         let handle = *open_windows(cx).last().unwrap();
         pass_input_delay(cx);
         cx.update_window(handle, |_, window, cx| {
@@ -973,23 +969,22 @@ mod tests {
         .unwrap();
         assert_eq!(answer.recv(), Ok(Some(1)));
 
-        cx.update(|cx| {
-            windows.handle(
-                Request::Job {
-                    job: job(),
-                    stage: Stage::Pin {
-                        token: Some("Home".into()),
-                        certificate: None,
-                        digests: None,
-                        pin_pad: false,
-                        warning: None,
-                        wrong_pin: false,
-                        reply: mpsc::channel().0,
-                    },
+        request(
+            &mut windows,
+            Request::Job {
+                job: job(),
+                stage: Stage::Pin {
+                    token: Some("Home".into()),
+                    certificate: None,
+                    digests: None,
+                    pin_pad: false,
+                    warning: None,
+                    wrong_pin: false,
+                    reply: mpsc::channel().0,
                 },
-                cx,
-            )
-        });
+            },
+            cx,
+        );
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             assert_eq!(window.find("pin").label(), Some("PIN for Home"));
@@ -1005,23 +1000,22 @@ mod tests {
         batch.documents.push("Annexure".into());
         for (job, text) in [(job(), strings::PIN_PAD), (batch, strings::PIN_PAD_BATCH)] {
             let digests = job.documents.iter().map(|_| DIGEST.into()).collect();
-            cx.update(|cx| {
-                windows.handle(
-                    Request::Job {
-                        job,
-                        stage: Stage::Pin {
-                            certificate: Some("CN=A. Signer".into()),
-                            digests: Some(digests),
-                            pin_pad: true,
-                            token: None,
-                            warning: None,
-                            wrong_pin: false,
-                            reply: mpsc::channel().0,
-                        },
+            request(
+                &mut windows,
+                Request::Job {
+                    job,
+                    stage: Stage::Pin {
+                        certificate: Some("CN=A. Signer".into()),
+                        digests: Some(digests),
+                        pin_pad: true,
+                        token: None,
+                        warning: None,
+                        wrong_pin: false,
+                        reply: mpsc::channel().0,
                     },
-                    cx,
-                )
-            });
+                },
+                cx,
+            );
             let handle = *open_windows(cx).last().unwrap();
             cx.update_window(handle, |_, window, cx| {
                 window.render_frame(cx);
@@ -1036,23 +1030,22 @@ mod tests {
     fn job_window_runs_every_stage(cx: &mut TestAppContext) {
         let mut windows = setup(cx);
         let (reply, answer) = mpsc::channel();
-        cx.update(|cx| {
-            windows.handle(
-                Request::Job {
-                    job: job(),
-                    stage: Stage::Pin {
-                        certificate: Some("CN=A. Signer".into()),
-                        digests: Some(vec![DIGEST.into()]),
-                        pin_pad: false,
-                        token: None,
-                        warning: Some("One PIN attempt is left before the token locks."),
-                        wrong_pin: false,
-                        reply,
-                    },
+        request(
+            &mut windows,
+            Request::Job {
+                job: job(),
+                stage: Stage::Pin {
+                    certificate: Some("CN=A. Signer".into()),
+                    digests: Some(vec![DIGEST.into()]),
+                    pin_pad: false,
+                    token: None,
+                    warning: Some("One PIN attempt is left before the token locks."),
+                    wrong_pin: false,
+                    reply,
                 },
-                cx,
-            )
-        });
+            },
+            cx,
+        );
         let handle = open_windows(cx)[0];
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
@@ -1093,19 +1086,18 @@ mod tests {
         assert_eq!(answer.recv().unwrap().unwrap().as_str(), "1234");
 
         let (reply, answer) = mpsc::channel();
-        cx.update(|cx| {
-            windows.handle(
-                Request::Job {
-                    job: job(),
-                    stage: Stage::Confirm {
-                        certificate: "CN=A. Signer".into(),
-                        digests: vec![DIGEST.into()],
-                        reply,
-                    },
+        request(
+            &mut windows,
+            Request::Job {
+                job: job(),
+                stage: Stage::Confirm {
+                    certificate: "CN=A. Signer".into(),
+                    digests: vec![DIGEST.into()],
+                    reply,
                 },
-                cx,
-            )
-        });
+            },
+            cx,
+        );
         assert_eq!(open_windows(cx).len(), 1);
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
@@ -1121,18 +1113,17 @@ mod tests {
         assert_eq!(answer.recv(), Ok(true));
 
         let (reply, answer) = mpsc::channel();
-        cx.update(|cx| {
-            windows.handle(
-                Request::Job {
-                    job: job(),
-                    stage: Stage::Choose {
-                        certificates: vec![certificate("One"), certificate("Two")],
-                        reply,
-                    },
+        request(
+            &mut windows,
+            Request::Job {
+                job: job(),
+                stage: Stage::Choose {
+                    certificates: vec![certificate("One"), certificate("Two")],
+                    reply,
                 },
-                cx,
-            )
-        });
+            },
+            cx,
+        );
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             window.press("enter", cx);
@@ -1145,23 +1136,22 @@ mod tests {
         assert_eq!(answer.recv(), Ok(Some(0)));
 
         let (reply, answer) = mpsc::channel();
-        cx.update(|cx| {
-            windows.handle(
-                Request::Job {
-                    job: job(),
-                    stage: Stage::Pin {
-                        certificate: None,
-                        digests: None,
-                        pin_pad: false,
-                        token: None,
-                        warning: None,
-                        wrong_pin: false,
-                        reply,
-                    },
+        request(
+            &mut windows,
+            Request::Job {
+                job: job(),
+                stage: Stage::Pin {
+                    certificate: None,
+                    digests: None,
+                    pin_pad: false,
+                    token: None,
+                    warning: None,
+                    wrong_pin: false,
+                    reply,
                 },
-                cx,
-            )
-        });
+            },
+            cx,
+        );
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             assert!(window.try_find("digest").is_none());
@@ -1189,7 +1179,7 @@ mod tests {
             },
         };
         let (reply, answer) = mpsc::channel();
-        cx.update(|cx| windows.handle(pin(false, None, reply), cx));
+        request(&mut windows, pin(false, None, reply), cx);
         let handle = open_windows(cx)[0];
         pass_input_delay(cx);
         cx.update_window(handle, |_, window, cx| {
@@ -1202,7 +1192,11 @@ mod tests {
         assert_eq!(answer.recv().unwrap().unwrap().as_str(), "0000");
 
         let (reply, answer) = mpsc::channel();
-        cx.update(|cx| windows.handle(pin(true, Some(strings::PIN_FINAL_TRY), reply), cx));
+        request(
+            &mut windows,
+            pin(true, Some(strings::PIN_FINAL_TRY), reply),
+            cx,
+        );
         assert_eq!(open_windows(cx), [handle]);
         pass_input_delay(cx);
         cx.update_window(handle, |_, window, cx| {
@@ -1230,19 +1224,18 @@ mod tests {
     fn enter_never_confirms_a_first_window(cx: &mut TestAppContext) {
         let mut windows = setup(cx);
         let (reply, answer) = mpsc::channel();
-        cx.update(|cx| {
-            windows.handle(
-                Request::Job {
-                    job: job(),
-                    stage: Stage::Confirm {
-                        certificate: "CN=A. Signer".into(),
-                        digests: vec![DIGEST.into()],
-                        reply,
-                    },
+        request(
+            &mut windows,
+            Request::Job {
+                job: job(),
+                stage: Stage::Confirm {
+                    certificate: "CN=A. Signer".into(),
+                    digests: vec![DIGEST.into()],
+                    reply,
                 },
-                cx,
-            )
-        });
+            },
+            cx,
+        );
         let handle = open_windows(cx)[0];
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
@@ -1257,15 +1250,14 @@ mod tests {
         // The next job.
         cx.update(|cx| windows.close_all(cx));
         let (reply, answer) = mpsc::channel();
-        cx.update(|cx| {
-            windows.handle(
-                Request::Job {
-                    job: job(),
-                    stage: Stage::Enrol { reply },
-                },
-                cx,
-            )
-        });
+        request(
+            &mut windows,
+            Request::Job {
+                job: job(),
+                stage: Stage::Enrol { reply },
+            },
+            cx,
+        );
         let handle = open_windows(cx)[0];
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
@@ -1284,7 +1276,7 @@ mod tests {
     fn the_job_window_opens_with_details_when_the_signer_asks(cx: &mut TestAppContext) {
         let mut windows = setup(cx);
         let dir = temp_dir("details");
-        cx.update(|cx| open_settings(dir.clone(), probe, cx));
+        block(open_settings(dir.clone(), probe, &mut cx.to_async()), cx);
         let settings = open_windows(cx)[0];
         cx.update_window(settings, |_, window, cx| {
             window.render_frame(cx);
@@ -1294,23 +1286,22 @@ mod tests {
         assert!(Preferences::load(&dir).always_show_details);
 
         let (reply, _answer) = mpsc::channel();
-        cx.update(|cx| {
-            windows.handle(
-                Request::Job {
-                    job: job(),
-                    stage: Stage::Pin {
-                        certificate: Some("CN=A. Signer".into()),
-                        digests: Some(vec![DIGEST.into()]),
-                        pin_pad: false,
-                        token: None,
-                        warning: None,
-                        wrong_pin: false,
-                        reply,
-                    },
+        request(
+            &mut windows,
+            Request::Job {
+                job: job(),
+                stage: Stage::Pin {
+                    certificate: Some("CN=A. Signer".into()),
+                    digests: Some(vec![DIGEST.into()]),
+                    pin_pad: false,
+                    token: None,
+                    warning: None,
+                    wrong_pin: false,
+                    reply,
                 },
-                cx,
-            )
-        });
+            },
+            cx,
+        );
         let handle = *open_windows(cx).last().unwrap();
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
@@ -1341,23 +1332,22 @@ mod tests {
         batch.documents[1] = "Minutes".into();
         let digests: Vec<String> = (0..20).map(|n| format!("{n:02}{}", &DIGEST[2..])).collect();
         let (reply, answer) = mpsc::channel();
-        cx.update(|cx| {
-            windows.handle(
-                Request::Job {
-                    job: batch.clone(),
-                    stage: Stage::Pin {
-                        certificate: Some("CN=A. Signer".into()),
-                        digests: Some(digests.clone()),
-                        pin_pad: false,
-                        token: None,
-                        warning: None,
-                        wrong_pin: false,
-                        reply,
-                    },
+        request(
+            &mut windows,
+            Request::Job {
+                job: batch.clone(),
+                stage: Stage::Pin {
+                    certificate: Some("CN=A. Signer".into()),
+                    digests: Some(digests.clone()),
+                    pin_pad: false,
+                    token: None,
+                    warning: None,
+                    wrong_pin: false,
+                    reply,
                 },
-                cx,
-            )
-        });
+            },
+            cx,
+        );
         let handle = open_windows(cx)[0];
         pass_input_delay(cx);
         cx.update_window(handle, |_, window, cx| {
@@ -1390,23 +1380,22 @@ mod tests {
 
         // The login-first PIN prompt lists the titles before any digest.
         let (reply, _answer) = mpsc::channel();
-        cx.update(|cx| {
-            windows.handle(
-                Request::Job {
-                    job: batch.clone(),
-                    stage: Stage::Pin {
-                        certificate: None,
-                        digests: None,
-                        pin_pad: false,
-                        token: None,
-                        warning: None,
-                        wrong_pin: false,
-                        reply,
-                    },
+        request(
+            &mut windows,
+            Request::Job {
+                job: batch.clone(),
+                stage: Stage::Pin {
+                    certificate: None,
+                    digests: None,
+                    pin_pad: false,
+                    token: None,
+                    warning: None,
+                    wrong_pin: false,
+                    reply,
                 },
-                cx,
-            )
-        });
+            },
+            cx,
+        );
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             assert_eq!(window.find(("document", 1_usize)).label(), Some("Minutes"));
@@ -1432,7 +1421,7 @@ mod tests {
             job,
             stage: Stage::Progress(step),
         };
-        cx.update(|cx| windows.handle(progress(unclaimed, Step::Connecting), cx));
+        request(&mut windows, progress(unclaimed, Step::Connecting), cx);
         let handle = open_windows(cx)[0];
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
@@ -1448,7 +1437,7 @@ mod tests {
         })
         .unwrap();
 
-        cx.update(|cx| windows.handle(progress(job(), Step::CheckingCertificate), cx));
+        request(&mut windows, progress(job(), Step::CheckingCertificate), cx);
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             assert_eq!(
@@ -1463,23 +1452,22 @@ mod tests {
         .unwrap();
 
         let (reply, answer) = mpsc::channel();
-        cx.update(|cx| {
-            windows.handle(
-                Request::Job {
-                    job: job(),
-                    stage: Stage::Pin {
-                        certificate: Some("CN=A. Signer".into()),
-                        digests: Some(vec![DIGEST.into()]),
-                        pin_pad: false,
-                        token: None,
-                        warning: None,
-                        wrong_pin: false,
-                        reply,
-                    },
+        request(
+            &mut windows,
+            Request::Job {
+                job: job(),
+                stage: Stage::Pin {
+                    certificate: Some("CN=A. Signer".into()),
+                    digests: Some(vec![DIGEST.into()]),
+                    pin_pad: false,
+                    token: None,
+                    warning: None,
+                    wrong_pin: false,
+                    reply,
                 },
-                cx,
-            )
-        });
+            },
+            cx,
+        );
         assert_eq!(open_windows(cx), [handle]);
         pass_input_delay(cx);
         cx.update_window(handle, |_, window, cx| {
@@ -1515,15 +1503,14 @@ mod tests {
         };
 
         let cancelled = windows.job_closed();
-        cx.update(|cx| {
-            windows.handle(
-                Request::Job {
-                    job: job(),
-                    stage: Stage::Progress(Step::OpeningToken),
-                },
-                cx,
-            )
-        });
+        request(
+            &mut windows,
+            Request::Job {
+                job: job(),
+                stage: Stage::Progress(Step::OpeningToken),
+            },
+            cx,
+        );
         let handle = open_windows(cx)[0];
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);
@@ -1535,7 +1522,7 @@ mod tests {
         assert!(cancelled.load(std::sync::atomic::Ordering::Relaxed));
         // The flow's next prompt answers Cancel without a window.
         let (reply, answer) = mpsc::channel();
-        cx.update(|cx| windows.handle(pin(reply), cx));
+        request(&mut windows, pin(reply), cx);
         assert_eq!(answer.recv(), Err(mpsc::RecvError));
         assert!(open_windows(cx).is_empty());
 
@@ -1544,7 +1531,7 @@ mod tests {
         let cancelled = windows.job_closed();
         assert!(!cancelled.load(std::sync::atomic::Ordering::Relaxed));
         let (reply, answer) = mpsc::channel();
-        cx.update(|cx| windows.handle(pin(reply), cx));
+        request(&mut windows, pin(reply), cx);
         let handle = open_windows(cx)[0];
         cx.update_window(handle, |_, window, cx| {
             window.render_frame(cx);

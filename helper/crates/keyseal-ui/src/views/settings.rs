@@ -6,8 +6,8 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{ActiveTheme, Disableable, Sizable, h_flex, v_flex};
 use gpui_kit::{
-    AnyElement, AnyWindowHandle, App, AppContext, ClipboardItem, Context, FocusHandle, Global,
-    Hsla, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
+    AnyElement, AnyWindowHandle, App, AppContext, AsyncApp, ClipboardItem, Context, FocusHandle,
+    Global, Hsla, InteractiveElement, IntoElement, ParentElement, Render, SharedString,
     StatefulInteractiveElement, Styled, Task, TestSupportExt, Window, div, prelude::FluentBuilder,
     rgb, white,
 };
@@ -35,9 +35,11 @@ pub(crate) fn settings_open(cx: &mut App) -> bool {
     settings_window(cx).is_some()
 }
 
-pub(crate) fn open_settings(config_dir: PathBuf, probe: Probe, cx: &mut App) {
-    if let Some(handle) = settings_window(cx) {
-        let _ = handle.update(cx, |_, window, _| window.activate_window());
+pub(crate) async fn open_settings(config_dir: PathBuf, probe: Probe, cx: &mut AsyncApp) {
+    let focused = cx.update(|cx| {
+        settings_window(cx).map(|handle| handle.update(cx, |_, window, _| window.activate_window()))
+    });
+    if focused.is_some() {
         return;
     }
     let (handle, _) = open(
@@ -45,9 +47,10 @@ pub(crate) fn open_settings(config_dir: PathBuf, probe: Probe, cx: &mut App) {
         560.,
         600.,
         cx,
-        |window, cx| cx.new(|cx| SettingsWindow::new(config_dir, probe, window, cx)),
-    );
-    cx.set_global(SettingsHandle(handle));
+        move |window, cx| cx.new(|cx| SettingsWindow::new(config_dir, probe, window, cx)),
+    )
+    .await;
+    cx.update(|cx| cx.set_global(SettingsHandle(handle)));
 }
 
 /// KeySeal's colour, for its own mark in Settings. The windows otherwise
@@ -604,7 +607,7 @@ mod tests {
 
     use keyseal_core::doctor::Status;
 
-    use crate::views::testing::{open_windows, probe, setup, temp_dir};
+    use crate::views::testing::{block, open_windows, probe, setup, temp_dir};
 
     use crate::strings;
     use crate::views::open_settings;
@@ -619,9 +622,12 @@ mod tests {
         store.trust(&Origin::of_url(&url, false).unwrap()).unwrap();
 
         let settings_dir = dir.clone();
-        cx.update(|cx| open_settings(settings_dir.clone(), probe, cx));
+        block(
+            open_settings(settings_dir.clone(), probe, &mut cx.to_async()),
+            cx,
+        );
         // A second request focuses the open window.
-        cx.update(|cx| open_settings(settings_dir, probe, cx));
+        block(open_settings(settings_dir, probe, &mut cx.to_async()), cx);
         assert_eq!(open_windows(cx).len(), 1);
         let handle = open_windows(cx)[0];
         cx.update_window(handle, |_, window, cx| {
@@ -641,7 +647,7 @@ mod tests {
     fn settings_window_shows_the_tokens_and_copies_the_report(cx: &mut TestAppContext) {
         setup(cx);
         let dir = temp_dir("tokens");
-        cx.update(|cx| open_settings(dir.clone(), probe, cx));
+        block(open_settings(dir.clone(), probe, &mut cx.to_async()), cx);
         let handle = open_windows(cx)[0];
         // The probe runs off the main thread; the window shows it's looking.
         cx.update_window(handle, |_, window, cx| {

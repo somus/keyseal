@@ -12,7 +12,7 @@ Build:
 
 Package:
 
-- `macos/build-dmg.sh`: `KeySeal.app`, its update zip and the disk image, signed with a Developer ID or ad hoc.
+- `macos/build-dmg.sh`: `KeySeal.app`, its update zip and the disk image, signed with a Developer ID, or ad hoc for local testing.
 - `linux/build-tarball.sh`, `linux/build-deb.sh` and `linux/build-appimage.sh`: the tarball, the deb and the AppImage. The deb adds the apt source `linux/keyseal.sources` and the keyring `linux/keyseal-archive-keyring.asc`.
 - `linux/make-apt-repo.sh`: `Packages` and `Release`, the flat apt repository of a release's debs.
 - `make-manifest.sh`: `keyseal-update.json` and `SHA256SUMS` for a release's assets.

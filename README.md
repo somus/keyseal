@@ -69,9 +69,9 @@ The signing service trusts the CCA India roots by default. For another PKI, poin
 
 Signers install the helper from the [latest release](https://github.com/somus/keyseal/releases/latest): the disk image on macOS, the zip with `install.cmd` on Windows, and the AppImage, deb or tarball on Linux, for x64 or arm64. It updates itself after that. Each release lists every file's SHA-256 in `SHA256SUMS`, signed by the maintainers.
 
-The macOS app isn't notarized yet, so macOS asks once to allow it in System Settings, Privacy & Security, Open Anyway. The Windows exe isn't Authenticode signed either, so SmartScreen warns that it protected your PC; choose More info, then Run anyway. Every download is still listed in the maintainers' signed `SHA256SUMS`.
+The macOS app is signed and notarized by Apple. The Windows exe isn't Authenticode signed yet, so SmartScreen warns that it protected your PC; choose More info, then Run anyway. Every download is still listed in the maintainers' signed `SHA256SUMS`.
 
-[docs/signers.md](docs/signers.md) is the guide for signers: installing on each system, getting past those warnings, the token's driver, signing for the first time and what to do when something goes wrong.
+[docs/signers.md](docs/signers.md) is the guide for signers: installing on each system, getting past that warning, the token's driver, signing for the first time and what to do when something goes wrong.
 
 ## Code signing policy
 
@@ -83,7 +83,7 @@ The helper sends nothing about you or your computer to the KeySeal project. It t
 
 ## Status
 
-Released. The helper, both packages, the signing service and the catalogue work end to end, including signing with real DSC tokens on macOS, CNG signing on Windows 11 and an automated end-to-end test with SoftHSM. Still to come: macOS notarization and Windows code signing ([docs/code-signing-policy.md](docs/code-signing-policy.md)).
+Released. The helper, both packages, the signing service and the catalogue work end to end, including signing with real DSC tokens on macOS, CNG signing on Windows 11 and an automated end-to-end test with SoftHSM. Still to come: Windows code signing ([docs/code-signing-policy.md](docs/code-signing-policy.md)).
 
 ## Security
 

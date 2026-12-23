@@ -1,14 +1,27 @@
 # helper
 
-The KeySeal desktop helper, in Rust. It handles `keyseal://sign?job=...` and `keyseal://enrol?job=...` links: it checks the link and the origin, asks the user to trust a new origin, claims the job, reads certificates from the user's PKCS#11 token, validates the SignedAttributes the server asks it to sign, shows the origin, title, signer, documents, certificate and digests, asks for the PIN once and returns a signature for every document of the job, all made in one token session. The protocol is [spec/protocol-v1.md](../spec/protocol-v1.md); section numbers in the code refer to it.
+The KeySeal desktop helper, in Rust. It handles `keyseal://sign?job=...` and `keyseal://enrol?job=...` links in these steps:
 
-The design and security rules, including the order in which it looks for a driver, are in [docs/design.md](../docs/design.md); building, testing and running it against a local server are in [docs/development.md](../docs/development.md).
+1. It checks the link and the origin.
+2. It asks the user to trust a new origin.
+3. It claims the job.
+4. It reads certificates from the user's PKCS#11 token.
+5. It validates the SignedAttributes the server asks it to sign.
+6. It shows the origin, title, signer, documents, certificate and digests.
+7. It asks for the PIN once.
+8. It returns a signature for every document of the job, all made in one token session.
+
+The protocol is [spec/protocol-v1.md](../spec/protocol-v1.md); section numbers in the code refer to it.
+
+The design and security rules, including the order in which it looks for a driver, are in [docs/design.md](../docs/design.md). Building, testing and running it against a local server are in [docs/development.md](../docs/development.md).
 
 ## Layout
 
 A Cargo workspace with four crates.
 
-`crates/keyseal-core`, the library the CLI and the GUI share:
+### `crates/keyseal-core`
+
+The library the CLI and the GUI share:
 
 | Module | What it does |
 | --- | --- |
@@ -32,7 +45,20 @@ A Cargo workspace with four crates.
 | `install` | `keyseal install` and `uninstall`: the `keyseal://` scheme for this user, without administrator rights (Launch Services on macOS; on Windows `HKCU\Software\Classes`, a Start menu shortcut to the settings and an Apps entry that uninstalls; on Linux the packaged desktop entry, which the app menu shows, its icon and `xdg-mime`). On Windows the running exe can't delete itself, so `uninstall` leaves a hidden PowerShell to delete the helper's own files and the empty install folder once it exits |
 | `macos` | Registers the app bundle with Launch Services, and reads the `keyseal://` link from the launch Apple Event for a headless run |
 
-`crates/keyseal-ui`, the windows, on GPUI Kit; `helper/Cargo.toml` pins its version and the GPUI snapshot it brings. `native.rs` holds each platform's look: light or dark as the system is, the accent, type size, radii, heading weight and dialog button order (primary last on macOS, first on a footer band on Windows 11, full width on GNOME), and glass on macOS (a blurred window under a transparent title bar), opaque when the system's Reduce transparency is on, the signer turns it off in Settings or a job's manifest has `translucent: false`. The icons are a few Lucide SVGs in `icons/` (ISC licence alongside), plus KeySeal's own mark for the About section of Settings. `keyseal-helper/build.rs` embeds `packaging/windows/keyseal.ico` in `keyseal.exe` as icon resource 1, which GPUI gives its windows.
+### `crates/keyseal-ui`
+
+The windows, on GPUI Kit. `helper/Cargo.toml` pins its version and the GPUI snapshot it brings. All strings are in `src/strings.rs`.
+
+`native.rs` holds each platform's look:
+
+- Light or dark, as the system is.
+- The accent, type size, radii and heading weight.
+- The dialog button order: primary last on macOS, first on a footer band on Windows 11, full width on GNOME.
+- Glass on macOS, a blurred window under a transparent title bar. It is opaque when the system's Reduce transparency is on, the signer turns it off in Settings or a job's manifest has `translucent: false`.
+
+The icons are a few Lucide SVGs in `icons/` (ISC licence alongside), plus KeySeal's own mark for the About section of Settings. `keyseal-helper/build.rs` embeds `packaging/windows/keyseal.ico` in `keyseal.exe` as icon resource 1, which GPUI gives its windows.
+
+#### The windows
 
 | Window | What it shows |
 | --- | --- |
@@ -41,11 +67,36 @@ A Cargo workspace with four crates.
 | Message | The flow's error with a status icon and Close; for "no driver found" it also says to open KeySeal on its own, which shows Settings with the tokens and drivers it found. Not shown when the user cancelled a prompt: the failure is reported to the server and the helper exits. The same window says where an update was left for the user to install, and that KeySeal is busy when a link arrives during a job, in one window that later links bring forward. A panic in the job shows an internal-error message |
 | Settings | Trusted sites with a Forget button each. Tokens and drivers: what `keyseal doctor` finds, checked in a `keyseal doctor --json` process on the background executor each time the window opens or Refresh is pressed, with a busy row meanwhile: whether a job could use a token now, each plugged-in catalogue token with its driver's state in plain words (working, doesn't see the token, didn't work with the reason, not installed; the certificate store, when it holds no certificate from a token, as checked and empty), the other installed drivers that loaded or failed, and Copy diagnostics, which puts the whole report text on the clipboard for a support request. Signing: an Always show technical details switch. On macOS, Appearance: a Transparent windows switch. Both switches are saved in `preferences.json`. An About section with the KeySeal mark and version, and the config directory; from the app menu (Settings..., cmd-,) or `keyseal settings`. A second request focuses the open window |
 
-The flow runs on a background thread. Each `Ui` prompt sends a request to the main thread, where GPUI runs, and blocks until the user answers. The job window opens at the job's first step, once the origin is trusted, and shows each step until the next prompt; a step only sends its request and reads whether the signer cancelled. Cancel, or closing the job window, closes it at once and answers Cancel to every later prompt and step of the job, while the flow logs out and reports the failure behind it; a cancelled job shows no error. A failed job's error shows at once while its failure report is sent, with a 10 second limit, and the process waits for the report before it exits. When the job is over, a window says where an update was left for the user to install if there is one; then the job's windows close, the driver catalogue is downloaded at most once a day, and the update check runs when it is due (`update` above), before the process exits. A failed download or check is only logged, and no catalogue is downloaded while the catalogue key in `catalogue.rs` is the placeholder. A headless run does none of this. Links that reach the running app (macOS sends later links to it) start a job once the previous job's windows have closed; the process exits after the last job. All strings are in `src/strings.rs`.
+#### How a job runs in the windows
 
-From the system's certificate store the helper never asks for a PIN itself; [docs/design.md](../docs/design.md#token-access) describes the sign flow there, and [docs/development.md](../docs/development.md#testing-the-system-certificate-stores) how far it has been tested. An enrol job shows the origin, title and signer, with Continue, before the store is read (12.2), then always the certificate choice before anything is sent.
+The flow runs on a background thread. Each `Ui` prompt sends a request to the main thread, where GPUI runs, and blocks until the user answers.
 
-`crates/keyseal-helper`, the `keyseal` binary:
+The job window opens at the job's first step, once the origin is trusted, and shows each step until the next prompt. A step only sends its request and reads whether the signer cancelled.
+
+Cancel, or closing the job window, closes it at once and answers Cancel to every later prompt and step of the job. Behind it, the flow logs out and reports the failure. A cancelled job shows no error.
+
+A failed job's error shows at once while its failure report is sent, with a 10 second limit. The process waits for the report before it exits.
+
+When the job is over, these follow in order before the process exits:
+
+1. A window says where an update was left for the user to install, if there is one.
+2. The job's windows close.
+3. The driver catalogue is downloaded, at most once a day.
+4. The update check runs when it is due (`update` above).
+
+A failed download or check is only logged, and no catalogue is downloaded while the catalogue key in `catalogue.rs` is the placeholder. A headless run does none of this.
+
+Links that reach the running app (macOS sends later links to it) start a job once the previous job's windows have closed. The process exits after the last job.
+
+#### The system's certificate store
+
+From the system's certificate store the helper never asks for a PIN itself. [docs/design.md](../docs/design.md#token-access) describes the sign flow there, and [docs/development.md](../docs/development.md#testing-the-system-certificate-stores) how far it has been tested.
+
+An enrol job shows the origin, title and signer, with Continue, before the store is read (12.2). It then always shows the certificate choice before anything is sent.
+
+### `crates/keyseal-helper`
+
+The `keyseal` binary:
 
 ```
 keyseal run <keyseal://link>       run a job in the windows, or headless with KEYSEAL_HEADLESS=1
@@ -62,7 +113,9 @@ keyseal update verify <manifest> <signatures>
 keyseal --version
 ```
 
-`crates/keyseal-token-worker`, the `keyseal-token-worker` binary: the x86_64 process the helper starts under Rosetta for an Intel-only driver. It sits beside the helper's executable; [packaging/README.md](packaging/README.md) has the build.
+### `crates/keyseal-token-worker`
+
+The `keyseal-token-worker` binary: the x86_64 process the helper starts under Rosetta for an Intel-only driver. It sits beside the helper's executable; [packaging/README.md](packaging/README.md) has the build.
 
 ## Environment
 
@@ -77,22 +130,68 @@ keyseal --version
 
 ## Windows and logging
 
-Without `KEYSEAL_HEADLESS`, `run` opens the windows and exits with 0 when the job is signed or enrolled, 1 otherwise. On macOS, `keyseal` started without arguments and without a terminal (as the `keyseal://` handler is) takes the link from the open-URL event, or opens the settings window if none arrives within a second. With `KEYSEAL_HEADLESS=1` it reads the link from that event itself. Windows and Linux pass the link as the only argument; there, `keyseal` started without arguments and without a terminal (from the Start menu, the app menu or the file manager) opens the settings window, and from a terminal prints the usage. Since a helper started by the browser has no terminal, the window path writes what it reports, and each step of a job, to stderr and to `keyseal.log` in the config directory (started afresh past 1 MB); the link (it holds the job token) and the PIN are never logged. A panic on the job's thread is logged with where in the code it happened and not with its message, which could quote the link.
+Without `KEYSEAL_HEADLESS`, `run` opens the windows and exits with 0 when the job is signed or enrolled, 1 otherwise. [docs/development.md](../docs/development.md#running-the-helper-against-a-local-server) has a headless run against the reference server.
 
-There is no fallback UI. When no GPU can be used (no Metal device on macOS, or the window can't be created elsewhere), `keyseal` says so on stderr and in the log and exits with 1. `doctor` prints the Metal device on macOS. A panic while the windows start, such as GPUI failing to set up DirectX, is also written to the log.
+### How the link arrives
 
-On Windows `keyseal.exe` is a GUI program, so a browser starting it opens no console window. Run from a terminal, it prints to that terminal, but only a batch script such as `install.cmd` waits for it: at a `cmd` or PowerShell prompt the prompt comes back at once and the exit code isn't set. Where the output or the exit code matters, as for `doctor` or a headless run, use `start /wait keyseal doctor` in `cmd` (then `%ERRORLEVEL%`) or `(Start-Process keyseal -ArgumentList doctor -Wait -NoNewWindow -PassThru).ExitCode` in PowerShell.
+- **macOS:** `keyseal` started without arguments and without a terminal (as the `keyseal://` handler is) takes the link from the open-URL event. It opens the settings window if none arrives within a second. With `KEYSEAL_HEADLESS=1` it reads the link from that event itself.
+- **Windows and Linux** pass the link as the only argument. There, `keyseal` started without arguments and without a terminal (from the Start menu, the app menu or the file manager) opens the settings window. From a terminal it prints the usage.
 
-[docs/development.md](../docs/development.md#running-the-helper-against-a-local-server) has a headless run against the reference server.
+### The log
+
+A helper started by the browser has no terminal. So the window path writes what it reports, and each step of a job, to stderr and to `keyseal.log` in the config directory. The log is started afresh past 1 MB.
+
+The link, which holds the job token, and the PIN are never logged. A panic on the job's thread is logged with where in the code it happened and not with its message, which could quote the link.
+
+### Without a GPU
+
+There is no fallback UI. No GPU can be used when there is no Metal device on macOS, or when the window can't be created elsewhere. `keyseal` then says so on stderr and in the log and exits with 1.
+
+`doctor` prints the Metal device on macOS. A panic while the windows start, such as GPUI failing to set up DirectX, is also written to the log.
+
+### `keyseal.exe` in a terminal
+
+On Windows `keyseal.exe` is a GUI program, so a browser starting it opens no console window. Run from a terminal, it prints to that terminal, but only a batch script such as `install.cmd` waits for it. At a `cmd` or PowerShell prompt the prompt comes back at once and the exit code isn't set.
+
+Where the output or the exit code matters, as for `doctor` or a headless run, use:
+
+- In `cmd`: `start /wait keyseal doctor`, then `%ERRORLEVEL%`.
+- In PowerShell: `(Start-Process keyseal -ArgumentList doctor -Wait -NoNewWindow -PassThru).ExitCode`.
 
 ## doctor
 
-`keyseal doctor` prints the helper version, OS and architecture, the config directory and trusted origins, the GPU (macOS), whether insecure origins are allowed, every module path (missing or found), then each attempt a job would make and how it went (used, failed to load, can't run here naming its architectures, no token; on Windows also CNG), where the used module runs (in this process, or in the token worker with its path), and the certificates visible before login. It exits non-zero when nothing is installed or every attempt failed for another reason than a missing token. With no token plugged in it says so and exits 0. Settings shows the same report under Tokens and drivers, with Copy diagnostics for the text. `keyseal doctor --forget https://dash.example.org` deletes that origin's trust record.
+`keyseal doctor` prints, in order:
+
+- The helper version, OS and architecture.
+- The config directory and trusted origins.
+- The GPU (macOS).
+- Whether insecure origins are allowed.
+- Every module path, missing or found.
+- Each attempt a job would make and how it went: used, failed to load, can't run here naming its architectures, no token; on Windows also CNG.
+- Where the used module runs: in this process, or in the token worker with its path.
+- The certificates visible before login.
+
+It exits non-zero when nothing is installed or every attempt failed for another reason than a missing token. With no token plugged in it says so and exits 0.
+
+Settings shows the same report under Tokens and drivers, with Copy diagnostics for the text. `keyseal doctor --forget https://dash.example.org` deletes that origin's trust record.
 
 ## Tests
 
-The commands, including the SoftHSM suite, are in [docs/development.md](../docs/development.md#checks).
+The commands, including the SoftHSM suite, are in [docs/development.md](../docs/development.md#checks). To preview a window with sample data in any platform's look, run the `gallery` example; [docs/development.md](../docs/development.md#previewing-the-windows) has the commands.
 
-`crates/keyseal-ui` tests the strings table, digest grouping and host form, and opens every window headlessly through GPUI's `TestAppContext` to drive it with clicks and keys, the settings window with a sample doctor report. `crates/keyseal-core/tests/http.rs` runs the job client and manifest fetch against a server in the test. The SoftHSM test runs `keyseal run` against a two-round server in the test with RSA-2048 (PKCS#1 v1.5 and PSS, SHA-256 and SHA-384), P-256, P-384, brainpoolP256r1 and brainpoolP384r1 keys, verifies each signature with openssl, and covers the login-first path with a token whose certificate is a private object, a batch of three documents signed after one login on both paths, wrong PINs, tampered SignedAttributes, mismatched algorithms, a batch with one tampered document, enrolment and untrusted origins, a batch on keys with `CKA_ALWAYS_AUTHENTICATE` (RSA and P-256), and a certificate with digitalSignature but not nonRepudiation, used only under `keyUsage: "digitalSignature"`. With `KEYSEAL_SOFTHSM_MODULE` set, `cargo test` also runs the worker against SoftHSM (including an always-authenticate key) and checks in `keyseal-core` that `CKM_RSA_PKCS` over the helper's DigestInfo gives the combined mechanism's signature.
+- **`crates/keyseal-ui`** tests the strings table, digest grouping and host form. It also opens every window headlessly through GPUI's `TestAppContext` to drive it with clicks and keys, the settings window with a sample doctor report.
+- **`crates/keyseal-core/tests/http.rs`** runs the job client and manifest fetch against a server in the test.
 
-To preview a window with sample data in any platform's look, run the `gallery` example; [docs/development.md](../docs/development.md#previewing-the-windows) has the commands.
+### The SoftHSM test
+
+The SoftHSM test runs `keyseal run` against a two-round server in the test, and verifies each signature with openssl. Its keys are RSA-2048 (PKCS#1 v1.5 and PSS, SHA-256 and SHA-384), P-256, P-384, brainpoolP256r1 and brainpoolP384r1. It covers:
+
+- The login-first path, with a token whose certificate is a private object.
+- A batch of three documents signed after one login, on both paths.
+- Wrong PINs, tampered SignedAttributes and mismatched algorithms.
+- A batch with one tampered document.
+- Enrolment and untrusted origins.
+- A batch on keys with `CKA_ALWAYS_AUTHENTICATE` (RSA and P-256).
+- A certificate with digitalSignature but not nonRepudiation, used only under `keyUsage: "digitalSignature"`.
+
+With `KEYSEAL_SOFTHSM_MODULE` set, `cargo test` also runs the worker against SoftHSM, including an always-authenticate key. It also checks in `keyseal-core` that `CKM_RSA_PKCS` over the helper's DigestInfo gives the combined mechanism's signature.

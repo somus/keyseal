@@ -4,7 +4,7 @@ Status: version 1, the version the released helper and the `@keyseal` packages i
 
 ## 1. Conventions and terminology
 
-The key words MUST, MUST NOT, REQUIRED, SHALL, SHALL NOT, SHOULD, SHOULD NOT, RECOMMENDED, NOT RECOMMENDED, MAY and OPTIONAL are to be interpreted as described in BCP 14 (RFC 2119, RFC 8174) when, and only when, they appear in all capitals.
+The key words of this document are MUST, MUST NOT, REQUIRED, SHALL, SHALL NOT, SHOULD, SHOULD NOT, RECOMMENDED, NOT RECOMMENDED, MAY and OPTIONAL. They are to be interpreted as described in BCP 14 (RFC 2119, RFC 8174) when, and only when, they appear in all capitals.
 
 A length given in characters counts Unicode code points, so U+1F600 is one character even though UTF-16 needs two code units for it. A length given in bytes counts octets.
 
@@ -21,7 +21,16 @@ A length given in characters counts Unicode code points, so U+1F600 is one chara
 
 ## 2. Scope and roles
 
-This specification defines the `keyseal://` link, the origin and trust rules, the manifest, the job endpoint the helper talks to, the checks the helper performs before signing, and what the helper shows the user. It does not define how the integrator backend creates jobs, how the browser page learns a job's progress, or the interface between the integrator backend and the signing service.
+This specification defines:
+
+- the `keyseal://` link;
+- the origin and trust rules;
+- the manifest;
+- the job endpoint the helper talks to;
+- the checks the helper performs before signing;
+- what the helper shows the user.
+
+It does not define how the integrator backend creates jobs, how the browser page learns a job's progress, or the interface between the integrator backend and the signing service.
 
 There are four roles.
 
@@ -62,7 +71,7 @@ A job URL MUST:
 4. Have a path of the form `<base>/v1/jobs/<token>`, where `<base>` is empty or any path the integrator chooses, starting with `/` and not ending with `/`.
 5. End in a token matching `^[A-Za-z0-9_-]{20,128}$`.
 
-The endpoints of a job are the job URL itself and the job URL followed by `/certificate`, `/signature`, `/failure` or `/documents/<index>`, where `<index>` is a document's 0-based position in the job, in decimal without leading zeros (section 8.4). A request with a method other than the one its endpoint defines gets `404`.
+The endpoints of a job are the job URL itself and the job URL followed by `/certificate`, `/signature`, `/failure` or `/documents/<index>`. `<index>` is a document's 0-based position in the job, in decimal without leading zeros (section 8.4). A request with a method other than the one its endpoint defines gets `404`.
 
 ### 3.3 Validation by the helper
 
@@ -88,9 +97,12 @@ The helper MUST refuse a job URL whose host:
 
 - is an IPv4 or IPv6 literal;
 - is `localhost` or ends in `.localhost`;
-- resolves to an address that is not public unicast, from the IANA special-purpose address registries: `0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10`, `127.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12`, `192.0.0.0/24`, `192.0.2.0/24`, `192.88.99.0/24`, `192.168.0.0/16`, `198.18.0.0/15`, `198.51.100.0/24`, `203.0.113.0/24`, `224.0.0.0/4`, `240.0.0.0/4`, `::/96` (which holds `::/128`, `::1/128` and the deprecated IPv4-compatible form), `64:ff9b:1::/48`, `100::/64`, `2001:2::/48`, `2001:db8::/32`, `3fff::/20`, `5f00::/16`, `fc00::/7`, `fe80::/10`, `fec0::/10`, `ff00::/8`, and the IPv4-mapped (`::ffff:0:0/96`), NAT64 (`64:ff9b::/96`) and 6to4 (`2002::/16`) forms of the IPv4 ranges.
+- resolves to an address that is not public unicast, from the IANA special-purpose address registries:
+  - the IPv4 ranges `0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10`, `127.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12`, `192.0.0.0/24`, `192.0.2.0/24`, `192.88.99.0/24`, `192.168.0.0/16`, `198.18.0.0/15`, `198.51.100.0/24`, `203.0.113.0/24`, `224.0.0.0/4`, `240.0.0.0/4`;
+  - the IPv6 ranges `::/96` (which holds `::/128`, `::1/128` and the deprecated IPv4-compatible form), `64:ff9b:1::/48`, `100::/64`, `2001:2::/48`, `2001:db8::/32`, `3fff::/20`, `5f00::/16`, `fc00::/7`, `fe80::/10`, `fec0::/10`, `ff00::/8`;
+  - the IPv4-mapped (`::ffff:0:0/96`), NAT64 (`64:ff9b::/96`) and 6to4 (`2002::/16`) forms of the IPv4 ranges.
 
-The resolution check applies to the address of every connection the helper opens for the job, not only to the first lookup, so that a DNS answer that changes during the job cannot reach a private address.
+The resolution check applies to the address of every connection the helper opens for the job, not only to the first lookup. A DNS answer that changes during the job therefore cannot reach a private address.
 
 The helper MUST validate the server's TLS certificate against the system trust store and MUST NOT offer a way to skip validation.
 
@@ -128,7 +140,9 @@ The manifest is served at `GET <origin>/.well-known/keyseal.json` with `Content-
 
 For every job, after section 5 and before claiming the job, the helper SHOULD fetch the manifest and, if it names one, the icon. Both fetches together MUST finish within 2 seconds; the helper MUST NOT wait longer. The helper MUST ignore a manifest larger than 16384 bytes.
 
-If the fetch succeeds and the manifest is valid, the helper MUST use it and replace its cached copy for that origin. Otherwise (timeout, network error, any non-200 status, invalid JSON or schema violation) the helper MUST use its cached copy for the origin if it has one, and no branding if it does not. A manifest never affects trust (section 5) and its absence never stops a job.
+If the fetch succeeds and the manifest is valid, the helper MUST use it and replace its cached copy for that origin. Otherwise the helper MUST use its cached copy for the origin if it has one, and no branding if it does not. This applies on a timeout, a network error, any non-200 status, invalid JSON or a schema violation.
+
+A manifest never affects trust (section 5) and its absence never stops a job.
 
 ### 6.2 Members
 
@@ -181,7 +195,12 @@ A server MAY be configured with a minimum helper version. If it is, the server M
 
 The `426` carries no `Upgrade` header, which RFC 9110 otherwise asks for, since no protocol upgrade applies.
 
-The server SHOULD also mark the job `failed` with the same message, so the browser page can show the reason, when the job is `pending`, or when the request is a `POST` whose body carries the job's claim nonce and no other request holds a live settle lease (section 9.3). In every other case the `426` leaves the job unchanged, so a request that has only the token, such as one replayed from a leaked link, cannot end a claimed job.
+The server SHOULD also mark the job `failed` with the same message, so the browser page can show the reason, in either of these cases:
+
+- the job is `pending`;
+- the request is a `POST` whose body carries the job's claim nonce, and no other request holds a live settle lease (section 9.3).
+
+In every other case the `426` leaves the job unchanged. A request that has only the token, such as one replayed from a leaked link, therefore cannot end a claimed job.
 
 On `426` the helper MUST stop the job, MUST show the message and `minVersion`, and SHOULD run an update check (section 13) even if one ran within the last day.
 
@@ -242,17 +261,30 @@ A `CertificatePolicy` is an object with at least one of these members:
 | `subjectOrganization` | string, 1 to 200 characters | The organization (O) of its subject name equals it. |
 | `keyUsage` | `"nonRepudiation"` or `"digitalSignature"` | Its KeyUsage extension asserts the key usage the member names, under the key usage rule below. |
 
-A policy with only `keyUsage` is valid. A certificate satisfies the policy when it satisfies every member present. Strings compare exactly, code point by code point, without case folding or normalisation. A name with no CN or O attribute, or with more than one, satisfies no member that reads it. Policy qualifiers are ignored, and `anyPolicy` in a certificate matches only an OID list that names it. A server MUST NOT send `certificatePolicy` without a member.
+These rules apply to a policy:
 
-Key usage rule: every job requires a key usage, the policy's `keyUsage`, or `nonRepudiation` when the job has no `certificatePolicy` or its policy has no `keyUsage`. A certificate has the key usage `nonRepudiation` when its KeyUsage extension (RFC 5280 section 4.2.1.3) asserts the nonRepudiation (contentCommitment) bit, and the key usage `digitalSignature` when it asserts the digitalSignature bit, the nonRepudiation bit or both. A certificate without a KeyUsage extension, and a CA certificate (basicConstraints with `cA` true), has neither and is never accepted. `nonRepudiation` is the default because it marks a key for signatures that commit the signer to content, as Indian DSCs and qualified certificates assert; `digitalSignature` admits tokens such as corporate PIV cards whose signing certificate asserts digitalSignature only.
+- A policy with only `keyUsage` is valid.
+- A certificate satisfies the policy when it satisfies every member present.
+- Strings compare exactly, code point by code point, without case folding or normalisation.
+- A name with no CN or O attribute, or with more than one, satisfies no member that reads it.
+- Policy qualifiers are ignored, and `anyPolicy` in a certificate matches only an OID list that names it.
+- A server MUST NOT send `certificatePolicy` without a member.
 
-Informative: Indian DSCs mark their class with CCA India certificate policy OIDs, `2.16.356.100.2.2` for Class 2 and `2.16.356.100.2.3` for Class 3 (CCA, *OID Hierarchy for India PKI*). The CCA interoperability guidelines have a certificate carry the OID of its class and of every lower class, so `policyOids: ["2.16.356.100.2.3"]` admits Class 3 certificates only and `["2.16.356.100.2.2"]` admits Class 2 and Class 3.
+Key usage rule: every job requires a key usage, the policy's `keyUsage`, or `nonRepudiation` when the job has no `certificatePolicy` or its policy has no `keyUsage`. A certificate's KeyUsage extension (RFC 5280 section 4.2.1.3) gives it a key usage:
+
+- It has the key usage `nonRepudiation` when the extension asserts the nonRepudiation (contentCommitment) bit.
+- It has the key usage `digitalSignature` when the extension asserts the digitalSignature bit, the nonRepudiation bit or both.
+- A certificate without a KeyUsage extension, and a CA certificate (basicConstraints with `cA` true), has neither and is never accepted.
+
+`nonRepudiation` is the default because it marks a key for signatures that commit the signer to content, as Indian DSCs and qualified certificates assert. `digitalSignature` admits tokens such as corporate PIV cards whose signing certificate asserts digitalSignature only.
+
+Informative: Indian DSCs mark their class with CCA India certificate policy OIDs, `2.16.356.100.2.2` for Class 2 and `2.16.356.100.2.3` for Class 3 (CCA, *OID Hierarchy for India PKI*). The CCA interoperability guidelines have a certificate carry the OID of its class and of every lower class. So `policyOids: ["2.16.356.100.2.3"]` admits Class 3 certificates only and `["2.16.356.100.2.2"]` admits Class 2 and Class 3.
 
 The claim nonce MUST come from a CSPRNG with at least 128 bits of entropy; 32 random bytes encoded as unpadded base64url is RECOMMENDED. The server MUST NOT return it again. If the job is already `claimed` or `prepared`, the server MUST answer `409` and MUST NOT change the job.
 
 The helper MUST then:
 
-1. Check that `kind` equals the link's action, and for a sign job that `documents` has 1 to 20 entries whose `document` is the job URL followed by `/documents/<index>` for the entry's own index. If not, report a failure (section 8.7) and stop.
+1. Check that `kind` equals the link's action. For a sign job, also check that `documents` has 1 to 20 entries whose `document` is the job URL followed by `/documents/<index>` for the entry's own index. If either check fails, report a failure (section 8.7) and stop.
 2. Find the certificates on the token whose key is supported (section 11); section 12.1 says when the helper may log in first. If `expectedCertificateSha256` is present, keep only the certificate whose DER SHA-256 equals it. If `certificatePolicy` is present, keep only the certificates that satisfy it. Keep only the certificates that have the job's key usage (the key usage rule above), with or without a policy. If none remain, report a failure and stop, with a message that says plainly that the token holds no certificate the origin accepts for the job. If more than one remains, the user chooses.
 3. Continue with section 8.3 for `sign` or section 8.6 for `enrol`.
 
@@ -264,9 +296,24 @@ Request, `CertificateSubmission`:
 { "claimNonce": "...", "certificate": "<base64 DER>", "chain": ["<base64 DER>"] }
 ```
 
-`certificate` is the chosen certificate, at most 16384 characters. `chain` holds the certificates of the chosen certificate's issuer chain found on the token (its issuer, that issuer's issuer and so on), never the token's other certificates, at most 8 entries of at most 16384 characters each, in any order; it MAY be empty.
+`certificate` is the chosen certificate, at most 16384 characters. `chain` holds the certificates of the chosen certificate's issuer chain found on the token (its issuer, that issuer's issuer and so on), never the token's other certificates. It has at most 8 entries of at most 16384 characters each, in any order, and MAY be empty.
 
-The job MUST be `claimed`. The server MUST refuse the certificate with `422` unless it parses as an X.509 certificate, is valid at the time of the request, has a key supported by section 11, chains to a root the signing service trusts, has the job's key usage (section 8.2), if the job has an expected certificate has that SHA-256, if the job has a certificate policy satisfies it (section 8.2), and, if the job description carried `digestAlgorithm`, has a key whose digest under section 11 is that value. A refused certificate fails the job (section 8.8). For `issuerCommonNames` the server MAY read the CN from the certificate's issuer name rather than from the CA certificate on the path: a path to a trusted root links each certificate to its issuer by name and by signature (RFC 5280 section 6), so a certificate that passes the chain check names the CA that issued it. Otherwise the server asks the signing service to prepare a signature in every document with the certificate and chain, stores what it needs to finish each of them, moves the job to `prepared` and returns `200` with a `PreparedSignature`:
+The job MUST be `claimed`. The server MUST refuse the certificate with `422` unless all of the following hold:
+
+- It parses as an X.509 certificate.
+- It is valid at the time of the request.
+- It has a key supported by section 11.
+- It chains to a root the signing service trusts.
+- It has the job's key usage (section 8.2).
+- If the job has an expected certificate, it has that SHA-256.
+- If the job has a certificate policy, it satisfies it (section 8.2).
+- If the job description carried `digestAlgorithm`, it has a key whose digest under section 11 is that value.
+
+A refused certificate fails the job (section 8.8).
+
+For `issuerCommonNames` the server MAY read the CN from the certificate's issuer name rather than from the CA certificate on the path. A path to a trusted root links each certificate to its issuer by name and by signature (RFC 5280 section 6). A certificate that passes the chain check therefore names the CA that issued it.
+
+For a certificate it does not refuse, the server asks the signing service to prepare a signature in every document with the certificate and chain. It then stores what it needs to finish each of them, moves the job to `prepared` and returns `200` with a `PreparedSignature`:
 
 | Member | Type | Meaning |
 | --- | --- | --- |
@@ -276,19 +323,32 @@ The job MUST be `claimed`. The server MUST refuse the certificate with `422` unl
 
 If the job description carried `digestAlgorithm`, the server MUST return the same value. If preparing any document fails, the server prepares none: the job stays `claimed` on a `502`, or fails on a refusal (section 8.8).
 
-The helper MUST then check that `documents` has as many entries as the job description's, MUST validate every `toSign` (section 10) with the SHA-256 of the certificate it posted, and MUST check that `digestAlgorithm` equals the one in the job description if that was present and that `digestAlgorithm` and `signatureAlgorithm` suit the key (section 11). Any failure, for any document: report a failure and stop without signing any document, before the PIN prompt or, when the helper logged in first (section 12.1), before the confirmation prompt.
+The helper MUST then:
+
+- check that `documents` has as many entries as the job description's;
+- validate every `toSign` (section 10) with the SHA-256 of the certificate it posted;
+- check that `digestAlgorithm` equals the one in the job description, if that was present;
+- check that `digestAlgorithm` and `signatureAlgorithm` suit the key (section 11).
+
+Any failure, for any document: report a failure and stop without signing any document. This happens before the PIN prompt or, when the helper logged in first (section 12.1), before the confirmation prompt.
 
 ### 8.4 Document download
 
 After round 1 and before showing the digests (section 12.1), the helper fetches every document of the job description's `documents`, and checks each against the `toSign` at the same index:
 
 - Request: `GET <document>` with `Authorization: Bearer <job token>`, `X-KeySeal-Claim: <claim nonce>` and `X-KeySeal-Version`.
-- The server evaluates the request in the order of section 8.1: `429`, `404` for a malformed token, `426`, `404` for an unknown or expired job, `410` for a terminal one. It MUST then check that the bearer token equals the token in the document URL's path and compare `X-KeySeal-Claim` with the job's claim nonce in constant time, answering `403` if either header is missing or does not match. A `pending` job has no claim nonce yet and gets `403`. It MUST answer `409` while the job is `claimed`, `404` for an index the job has no document at, and serve the document only while the job is `prepared`.
+- The server evaluates the request in the order of section 8.1: `429`, `404` for a malformed token, `426`, `404` for an unknown or expired job, `410` for a terminal one. It MUST then check that the bearer token equals the token in the document URL's path, and compare `X-KeySeal-Claim` with the job's claim nonce in constant time. It MUST answer `403` if either header is missing or does not match. A `pending` job has no claim nonce yet and gets `403`. It MUST answer `409` while the job is `claimed`, `404` for an index the job has no document at, and serve the document only while the job is `prepared`.
 - Response: `200` with `Content-Type: application/pdf`; the body is the prepared PDF that contains the signature placeholder its `toSign` was computed for.
 
 The helper MUST refuse a document larger than 67108864 bytes (64 MiB), and a job whose documents together are larger than 268435456 bytes (256 MiB). A server MUST NOT serve a job whose prepared documents together exceed that.
 
-For each document, the helper MUST take the last `/ByteRange` in the file as the signature being created, and MUST check that it has the form `[0 a b c]`, that the gap from offset `a` to `b` is exactly the `/Contents` hex string of that signature including its delimiters, and that `b + c` equals the file length. It MUST then hash bytes `[0, a)` and `[b, b + c)` with `digestAlgorithm` and compare the result with the `messageDigest` attribute of that document's `toSign`. Any mismatch or a failed download, for any document: report a failure and stop without signing any document.
+For each document, the helper MUST take the last `/ByteRange` in the file as the signature being created, and MUST check that:
+
+- it has the form `[0 a b c]`;
+- the gap from offset `a` to `b` is exactly the `/Contents` hex string of that signature including its delimiters;
+- `b + c` equals the file length.
+
+It MUST then hash bytes `[0, a)` and `[b, b + c)` with `digestAlgorithm` and compare the result with the `messageDigest` attribute of that document's `toSign`. Any mismatch or a failed download, for any document: report a failure and stop without signing any document.
 
 ### 8.5 Sign round 2: `POST <job URL>/signature`
 
@@ -300,7 +360,17 @@ Request, `SignatureSubmission`:
 
 `signatures` holds one signature per document, in the order of the job description's `documents`, each at most 4096 characters and encoded as section 11 describes. A list of another length does not match the schema: `422`, and the job is unchanged. The job MUST be `prepared`.
 
-The server MUST verify every signature over its document's `toSign` with the round 1 certificate before it finishes any document, and MUST refuse the request with `422`, failing the job, when any of them does not verify. It SHOULD then ask the signing service again whether the certificate chains to a root it trusts, and refuse with `422`, failing the job, when it no longer does, for example because it was revoked since round 1. Otherwise it asks the signing service to finish every PDF. Only when every document is finished does it hand the signed PDFs to the integrator, all at once and in order, move the job to `completed`, and return `200` with `Empty` (`{}`). When finishing any document fails, the integrator receives none of them: a refusal fails the job, and any other failure is a `502` that leaves the job `prepared` (section 8.8).
+The server handles the request in this order:
+
+1. The server MUST verify every signature over its document's `toSign` with the round 1 certificate before it finishes any document. It MUST refuse the request with `422`, failing the job, when any of them does not verify.
+2. It SHOULD then ask the signing service again whether the certificate chains to a root it trusts, and refuse with `422`, failing the job, when it no longer does. For example, it no longer does when it was revoked since round 1.
+3. Otherwise it asks the signing service to finish every PDF.
+4. Only when every document is finished does it:
+   - hand the signed PDFs to the integrator, all at once and in order;
+   - move the job to `completed`;
+   - return `200` with `Empty` (`{}`).
+
+When finishing any document fails, the integrator receives none of them: a refusal fails the job, and any other failure is a `502` that leaves the job `prepared` (section 8.8).
 
 ### 8.6 Enrol: `POST <job URL>/certificate`
 
@@ -310,13 +380,50 @@ Enrol is a single round. The request is a `CertificateSubmission` as in section 
 { "claimNonce": "...", "certificate": "<base64 DER>", "chain": ["<base64 DER>"], "proof": "<base64>" }
 ```
 
-`proof` is a signature with the private key of `certificate` over a message the helper builds itself, never bytes from the server: the ASCII bytes `KeySeal enrol proof v1`, a zero byte, the job URL, a zero byte, the claim nonce, a zero byte, and the SHA-256 of the certificate's DER as 64 lowercase hex characters, with nothing before, between or after them. The job URL is the one the helper sends its requests to, serialised as the WHATWG URL Standard does; for a link the server made, that is the link's `job` value unchanged. The key alone fixes the scheme and digest: an RSA key signs with `rsa-pkcs1-v1_5` and `sha256`, an EC key with `ecdsa` and the digest section 11.1 gives its curve. The signature is encoded as section 11.1 says, at most 4096 characters of base64.
+`proof` is a signature with the private key of `certificate` over a message the helper builds itself, never bytes from the server. The message is these parts in order, with nothing before, between or after them:
 
-`proof` is OPTIONAL in the schema, since within version 1 only optional members are added (section 7.1). A helper that implements this section MUST send it. A server MAY require it, as one of the refusals its own policy allows below; a server that requires it answers a submission without one with `426` and an `UpgradeRequired` body whose `minVersion` is the first helper version that sends the proof, 0.5.0, or the server's configured minimum (section 7.3) if that is higher, and fails the job as section 7.3 allows. It decides on the member's presence, not on `X-KeySeal-Version`.
+1. the ASCII bytes `KeySeal enrol proof v1`;
+2. a zero byte;
+3. the job URL;
+4. a zero byte;
+5. the claim nonce;
+6. a zero byte;
+7. the SHA-256 of the certificate's DER as 64 lowercase hex characters.
 
-The job MUST be `claimed`. The server MUST apply the certificate checks of section 8.3: it refuses with `422`, failing the job, a certificate that does not parse as X.509, is not valid at the time of the request, has a key not supported by section 11, does not match the expected SHA-256, does not satisfy the job's certificate policy, does not have the job's key usage, or does not chain to a root the signing service trusts. A server that receives a proof MUST then verify it with the certificate's key, over the message it builds the same way from its own job URL, the request's claim nonce and the posted certificate, and MUST refuse with `422`, failing the job, a proof that does not verify. It MAY refuse other certificates by its own policy. On acceptance it moves the job to `completed`, hands the certificate and chain to the integrator, and returns `200` with `EnrolResult` (`{}`). What the integrator stores is its own policy.
+The job URL is the one the helper sends its requests to, serialised as the WHATWG URL Standard does. For a link the server made, that is the link's `job` value unchanged. The key alone fixes the scheme and digest: an RSA key signs with `rsa-pkcs1-v1_5` and `sha256`, an EC key with `ecdsa` and the digest section 11.1 gives its curve. The signature is encoded as section 11.1 says, at most 4096 characters of base64.
 
-The helper MAY log in to the token to read certificates for an enrol job, after showing what section 12.2 requires. Once the certificate is chosen, the helper signs the proof with its key: on a PKCS#11 token in the session the PIN opened, re-authenticating a key that requires it as section 12.1 says, and from the system's certificate store behind the system's or vendor's PIN dialog. If the key cannot sign the proof, the helper reports a failure (section 8.7) and posts nothing.
+`proof` is OPTIONAL in the schema, since within version 1 only optional members are added (section 7.1). A helper that implements this section MUST send it. A server MAY require it, as one of the refusals its own policy allows below. A server that requires it handles a submission without one as follows:
+
+- It answers with `426` and an `UpgradeRequired` body.
+- The body's `minVersion` is the first helper version that sends the proof, 0.5.0, or the server's configured minimum (section 7.3) if that is higher.
+- It fails the job as section 7.3 allows.
+
+Such a server decides on the member's presence, not on `X-KeySeal-Version`.
+
+The job MUST be `claimed`. The server MUST apply the certificate checks of section 8.3: it refuses with `422`, failing the job, a certificate that:
+
+- does not parse as X.509;
+- is not valid at the time of the request;
+- has a key not supported by section 11;
+- does not match the expected SHA-256;
+- does not satisfy the job's certificate policy;
+- does not have the job's key usage;
+- does not chain to a root the signing service trusts.
+
+A server that receives a proof MUST then verify it with the certificate's key, over the message it builds the same way from:
+
+- its own job URL;
+- the request's claim nonce;
+- the posted certificate.
+
+It MUST refuse with `422`, failing the job, a proof that does not verify. It MAY refuse other certificates by its own policy. On acceptance it moves the job to `completed`, hands the certificate and chain to the integrator, and returns `200` with `EnrolResult` (`{}`). What the integrator stores is its own policy.
+
+The helper MAY log in to the token to read certificates for an enrol job, after showing what section 12.2 requires. Once the certificate is chosen, the helper signs the proof with its key:
+
+- on a PKCS#11 token, in the session the PIN opened, re-authenticating a key that requires it as section 12.1 says;
+- from the system's certificate store, behind the system's or vendor's PIN dialog.
+
+If the key cannot sign the proof, the helper reports a failure (section 8.7) and posts nothing.
 
 ### 8.7 Failure: `POST <job URL>/failure`
 
@@ -328,7 +435,16 @@ Request, `FailureReport`:
 
 `message` is 1 to 500 characters after trimming whitespace, written for the user. The job MUST be `claimed` or `prepared`. The server moves the job to `failed`, keeps the message for the browser page, and returns `200` with `Empty`.
 
-After a successful claim, the helper MUST send a failure report whenever it stops the job without completing it: the user cancels, no usable certificate or token is found, a validation in sections 8.2 to 8.4 or 10 fails, a wrong PIN is not entered again (section 12.3), the token's PIN is locked, or signing fails. Sending is best effort; the helper shows the reason in its own window regardless, without waiting for the report. The message MUST NOT contain the PIN or any secret.
+After a successful claim, the helper MUST send a failure report whenever it stops the job without completing it:
+
+- the user cancels;
+- no usable certificate or token is found;
+- a validation in sections 8.2 to 8.4 or 10 fails;
+- a wrong PIN is not entered again (section 12.3);
+- the token's PIN is locked;
+- signing fails.
+
+Sending is best effort; the helper shows the reason in its own window regardless, without waiting for the report. The message MUST NOT contain the PIN or any secret.
 
 ### 8.8 Status codes
 
@@ -345,7 +461,10 @@ After a successful claim, the helper MUST send a failure report whenever it stop
 | `429` | Rate limit exceeded. The server MAY send `Retry-After`. | `Error` |
 | `502` | The signing service is unreachable or answered with an error other than `400` or `422`. | `Error` |
 
-A `422` for an invalid body leaves the job unchanged. A `422` that refuses a certificate, a signature or an enrol proof moves the job to `failed` with the same message; for a sign job with several documents, one refused document fails the whole job. When the signing service answers a request with `400` or `422`, the server treats it as a refusal: `422`, and the job fails with the service's message. Any other error status from the service, a network error or a timeout is a `502`.
+- A `422` for an invalid body leaves the job unchanged.
+- A `422` that refuses a certificate, a signature or an enrol proof moves the job to `failed` with the same message. For a sign job with several documents, one refused document fails the whole job.
+- When the signing service answers a request with `400` or `422`, the server treats it as a refusal: `422`, and the job fails with the service's message.
+- Any other error status from the service, a network error or a timeout is a `502`.
 
 On `502` the server releases its settle lease and leaves the job unchanged. The helper MAY repeat the same request once after a short delay.
 
@@ -378,7 +497,7 @@ Every non-`200` response except `426` carries an `Error` body, `{ "message": "..
 | `claimed`, `prepared` | `failed` | Failure report, or certificate, signature or enrol proof refused |
 | `pending`, `claimed`, `prepared` | `expired` | 15 minutes since creation |
 
-A job expires 15 minutes after it is created, whatever its state. The server MUST evaluate expiry on every read of the job and answer as for an expired job from that moment on; it MAY record `expired` lazily and MAY sweep expired jobs in the background. A request that acquired the settle lease before expiry MAY finish its transition, so a sweep MUST NOT record `expired` on a job whose settle lease is live.
+A job expires 15 minutes after it is created, whatever its state. The server MUST evaluate expiry on every read of the job and answer as for an expired job from that moment on. It MAY record `expired` lazily and MAY sweep expired jobs in the background. A request that acquired the settle lease before expiry MAY finish its transition, so a sweep MUST NOT record `expired` on a job whose settle lease is live.
 
 ### 9.3 Settle lease
 
@@ -398,12 +517,12 @@ The lease bounds how long one server process may hold a job; after 5 minutes a r
 
 ## 10. SignedAttributes validation
 
-Before showing the digests to the user (section 12.1), the helper MUST parse every document's `toSign` as DER SignedAttributes and MUST refuse to sign any document unless all of the following hold for each:
+Two requirements apply before the helper shows the digests to the user (section 12.1). The helper MUST parse every document's `toSign` as DER SignedAttributes, and MUST refuse to sign any document unless all of the following hold for each:
 
 1. The outer tag is SET (0x31) containing a sequence of `Attribute` (SEQUENCE { OID, SET OF value }).
 2. `contentType` (1.2.840.113549.1.9.3) is present exactly once with value OID id-data (1.2.840.113549.1.7.1).
 3. `messageDigest` (1.2.840.113549.1.9.4) is present exactly once, an OCTET STRING of length 32 for `sha256` or 48 for `sha384`, matching the round 1 `digestAlgorithm`.
-4. `signing-certificate-v2` (1.2.840.113549.1.9.16.2.47) is present exactly once, and the first `ESSCertIDv2` `certHash` equals the SHA-256 of the DER certificate the helper posted in round 1 (hash algorithm absent, meaning the sha256 default, or explicitly sha256). When the job description carried `expectedCertificateSha256`, that is the same value.
+4. `signing-certificate-v2` (1.2.840.113549.1.9.16.2.47) is present exactly once. Its first `ESSCertIDv2` `certHash` equals the SHA-256 of the DER certificate the helper posted in round 1 (hash algorithm absent, meaning the sha256 default, or explicitly sha256). When the job description carried `expectedCertificateSha256`, that is the same value.
 5. No other attributes are present except `signingTime` (1.2.840.113549.1.9.5) and CMS algorithm protection (1.2.840.113549.1.9.52), each at most once with exactly one value; any other OID is refused.
 6. The encoding is strict DER: minimal lengths, primitive tags where DER requires them, attributes in ascending byte order inside the SET OF, no trailing bytes.
 
@@ -423,13 +542,19 @@ After login, the helper MUST sign with the private key that belongs to the poste
 | EC brainpoolP256r1 | `sha256` | `ecdsa` | DER `ECDSA-Sig-Value` |
 | EC brainpoolP384r1 | `sha384` | `ecdsa` | DER `ECDSA-Sig-Value` |
 
-Any other key type or curve is unsupported. The server MUST NOT prepare a signature for it, and the helper MUST NOT offer its certificate. The EC curves are named by their OIDs in the certificate's SubjectPublicKeyInfo: P-256 (secp256r1, `1.2.840.10045.3.1.7`), P-384 (secp384r1, `1.3.132.0.34`), brainpoolP256r1 (`1.3.36.3.3.2.8.1.1.7`) and brainpoolP384r1 (`1.3.36.3.3.2.8.1.1.11`), the last two from RFC 5639. P-256 and brainpoolP256r1 require `sha256`, and P-384 and brainpoolP384r1 require `sha384`; the helper MUST refuse any other pairing, and MUST refuse `ecdsa` with an RSA key or an RSA scheme with an EC key.
+Any other key type or curve is unsupported. The server MUST NOT prepare a signature for it, and the helper MUST NOT offer its certificate.
+
+The EC curves are named by their OIDs in the certificate's SubjectPublicKeyInfo: P-256 (secp256r1, `1.2.840.10045.3.1.7`), P-384 (secp384r1, `1.3.132.0.34`), brainpoolP256r1 (`1.3.36.3.3.2.8.1.1.7`) and brainpoolP384r1 (`1.3.36.3.3.2.8.1.1.11`), the last two from RFC 5639. P-256 and brainpoolP256r1 require `sha256`, and P-384 and brainpoolP384r1 require `sha384`. The helper MUST refuse any other pairing, and MUST refuse `ecdsa` with an RSA key or an RSA scheme with an EC key.
 
 Each signature is computed over the exact `toSign` bytes of its document: the input to the digest is the DER SignedAttributes with outer tag 0x31. An enrol proof is computed and encoded the same way over its message (section 8.6).
 
 - **RSA PKCS#1 v1.5**: RSASSA-PKCS1-v1_5 (RFC 8017) with `digestAlgorithm`.
-- **RSA-PSS**: RSASSA-PSS (RFC 8017) with `digestAlgorithm` as the message digest, MGF1 with the same digest, salt length equal to the digest length (32 for sha256, 48 for sha384), and trailer field 1.
-- **ECDSA**: ECDSA over the digest of `toSign`. The raw `r || s` value from the token MUST be exactly twice the field length (64 bytes for P-256 and brainpoolP256r1, 96 for P-384 and brainpoolP384r1); the helper encodes it as DER `ECDSA-Sig-Value` (SEQUENCE of two minimal INTEGERs). The helper MUST NOT send raw `r || s`, and the server MUST refuse it.
+- **RSA-PSS**: RSASSA-PSS (RFC 8017) with:
+  - `digestAlgorithm` as the message digest;
+  - MGF1 with the same digest;
+  - salt length equal to the digest length (32 for sha256, 48 for sha384);
+  - trailer field 1.
+- **ECDSA**: ECDSA over the digest of `toSign`. The raw `r || s` value from the token MUST be exactly twice the field length (64 bytes for P-256 and brainpoolP256r1, 96 for P-384 and brainpoolP384r1). The helper encodes it as DER `ECDSA-Sig-Value` (SEQUENCE of two minimal INTEGERs). The helper MUST NOT send raw `r || s`, and the server MUST refuse it.
 
 The helper MUST read the key type from the token's key object and cross-check it with the certificate's SubjectPublicKeyInfo.
 
@@ -441,7 +566,11 @@ Informative: the helper and the signing service support RSA PKCS#1 v1.5, RSA-PSS
 
 ## 12. Helper UI requirements
 
-When more than one token is plugged in, the helper asks the user which one to use before reading certificates for the job or asking for the PIN, on sign and enrol jobs alike; when the job has `expectedCertificateSha256` (section 8.2) and exactly one of the tokens shows that certificate before login, it uses that token without asking, and a helper that can't ask (headless) fails the job instead.
+When more than one token is plugged in:
+
+- The helper asks the user which one to use before reading certificates for the job or asking for the PIN, on sign and enrol jobs alike.
+- When the job has `expectedCertificateSha256` (section 8.2) and exactly one of the tokens shows that certificate before login, the helper uses that token without asking.
+- A helper that can't ask (headless) fails the job instead.
 
 ### 12.1 Sign jobs
 
@@ -459,29 +588,49 @@ The helper MUST first try to enumerate certificates without logging in to the to
 
 If the token exposes no certificate before login, the helper MAY ask for the PIN first. In that case:
 
-1. The PIN prompt MUST show the origin, with its host in ASCII (A-label) form, the `title`, the `signer` and, for a job with several documents, their number and titles, and MUST state that the document digests will be shown for confirmation before signing.
-2. After login the helper enumerates certificates (section 8.2 step 2), posts the chosen one (section 8.3), receives and validates every `toSign` (sections 10 and 11), and downloads and checks every document (section 8.4).
+1. The PIN prompt MUST state that the document digests will be shown for confirmation before signing, and MUST show:
+   - the origin, with its host in ASCII (A-label) form;
+   - the `title`;
+   - the `signer`;
+   - for a job with several documents, their number and titles.
+2. After login the helper enumerates certificates (section 8.2 step 2) and posts the chosen one (section 8.3). It then receives and validates every `toSign` (sections 10 and 11), and downloads and checks every document (section 8.4).
 3. The helper MUST then show a second prompt with the certificate subject and every document's `messageDigest` as lowercase hex, and MUST require one explicit confirmation before signing the documents.
 4. If the user declines, the helper MUST close the token session (logout) and report a failure (section 8.7).
 
-In both paths the PIN is not retained beyond the job's signatures (section 12.3), and the user approves the documents together: there is one PIN prompt or confirmation per job, not per document.
+In both paths the PIN is not retained beyond the job's signatures (section 12.3). In both, the user approves the documents together: there is one PIN prompt or confirmation per job, not per document.
 
-A private key whose `CKA_ALWAYS_AUTHENTICATE` attribute is true needs a context-specific login (`C_Login` with `CKU_CONTEXT_SPECIFIC`) after each `C_SignInit`. The approval and the PIN entry still cover the whole job: the helper MUST NOT ask for the PIN again per document, and MUST re-authenticate the key before each signature with the PIN entered once. On a protected authentication path (section 12.3) the PIN never reaches the helper; the helper makes each context-specific login without a PIN and the reader asks for it once per document, which the helper SHOULD say before signing. Any validation failure in either path is reported and stops the job without signing any document.
+A private key whose `CKA_ALWAYS_AUTHENTICATE` attribute is true needs a context-specific login (`C_Login` with `CKU_CONTEXT_SPECIFIC`) after each `C_SignInit`. The approval and the PIN entry still cover the whole job. The helper MUST NOT ask for the PIN again per document, and MUST re-authenticate the key before each signature with the PIN entered once. On a protected authentication path (section 12.3) the PIN never reaches the helper. On that path, the helper makes each context-specific login without a PIN and the reader asks for it once per document, which the helper SHOULD say before signing.
 
-In either path, a view MAY keep the document titles, the certificate subject and the digests behind a control in the same view that reveals them, provided the number of documents is shown without it.
+Any validation failure in either path is reported and stops the job without signing any document.
 
-When the helper falls back to the system's certificate store (CNG on Windows, CryptoTokenKit on macOS), the system's or vendor's PIN dialog is accepted; the helper MUST show the items of the first path's step 2 before handing off to it, and SHOULD sign every document through one key handle, so that a provider that keeps a handle authenticated asks for the PIN once per job. A provider that asks for the PIN on every signature by its own policy shows its dialog once per document.
+In either path, a view MAY keep these behind a control in the same view that reveals them, provided the number of documents is shown without it:
+
+- the document titles;
+- the certificate subject;
+- the digests.
+
+When the helper falls back to the system's certificate store (CNG on Windows, CryptoTokenKit on macOS):
+
+- The system's or vendor's PIN dialog is accepted.
+- The helper MUST show the items of the first path's step 2 before handing off to that dialog.
+- The helper SHOULD sign every document through one key handle, so that a provider that keeps a handle authenticated asks for the PIN once per job.
+- A provider that asks for the PIN on every signature by its own policy shows its dialog once per document.
 
 ### 12.2 Enrol jobs
 
-Before asking for a PIN or reading certificates, the helper MUST show the origin, the `title` and the `signer`. Before its PIN prompt, or before handing off to the system's or vendor's PIN dialog, it MUST also say that it will prove it holds the certificate's key and that no document is signed (section 8.6).
+Before asking for a PIN or reading certificates, the helper MUST show the origin, the `title` and the `signer`. Before its PIN prompt, or before handing off to the system's or vendor's PIN dialog, it MUST also say two things (section 8.6):
+
+- that it will prove it holds the certificate's key;
+- that no document is signed.
 
 ### 12.3 PIN handling
 
 - The helper asks for the PIN once per job, whatever the number of documents, and MUST NOT retry a PIN automatically.
-- When the token refuses the PIN as wrong (`CKR_PIN_INCORRECT`, or `CKR_PIN_INVALID` or `CKR_PIN_LEN_RANGE`), the helper MAY ask the user for it again in the same token session, keeping the chosen certificate, until the user enters the right one or cancels. It MUST NOT add a limit of its own, since the token counts the attempts. A helper running without a user (headless) MUST NOT try its PIN a second time.
-- Before each PIN prompt the helper SHOULD read the token's flags and say when one more wrong PIN will lock the token (`CKF_USER_PIN_FINAL_TRY`) or when a wrong PIN was entered before and few attempts remain (`CKF_USER_PIN_COUNT_LOW`).
-- When the token's PIN is locked (`CKF_USER_PIN_LOCKED`, or `CKR_PIN_LOCKED` from login), the helper MUST NOT ask for a PIN; it stops the job, tells the user the token has to be unlocked with its own software or by its issuer, and reports a failure (section 8.7).
+- A token refuses a PIN as wrong with `CKR_PIN_INCORRECT`, or `CKR_PIN_INVALID` or `CKR_PIN_LEN_RANGE`. When it does, the helper MAY ask the user for it again in the same token session, keeping the chosen certificate, until the user enters the right one or cancels. It MUST NOT add a limit of its own, since the token counts the attempts. A helper running without a user (headless) MUST NOT try its PIN a second time.
+- Before each PIN prompt the helper SHOULD read the token's flags and say when either of these holds:
+  - one more wrong PIN will lock the token (`CKF_USER_PIN_FINAL_TRY`);
+  - a wrong PIN was entered before and few attempts remain (`CKF_USER_PIN_COUNT_LOW`).
+- When the token's PIN is locked (`CKF_USER_PIN_LOCKED`, or `CKR_PIN_LOCKED` from login), the helper MUST NOT ask for a PIN. Instead it stops the job, tells the user the token has to be unlocked with its own software or by its issuer, and reports a failure (section 8.7).
 - For tokens with a PIN pad, the helper MUST use the protected authentication path.
 - The PIN MUST NOT leave the helper: it is never sent over the network, written to disk or logged, and the helper clears it from memory after login. For a key that requires a context-specific login before each signature (section 12.1), the helper keeps it in memory it clears until the job's signatures are done, and no longer.
 
@@ -534,16 +683,16 @@ The driver catalogue is signed with a separate key and is outside this document.
 - **Phishing origins.** Any web page can open a `keyseal://` link. First contact with an origin requires the user's approval, and that prompt shows only the origin so a manifest cannot dress up an unknown site. Users still have to judge the domain they see.
 - **Token single use.** The token claims the job once. After the claim, every request for the job, including the document download, needs the claim nonce, which only the claiming helper received. A leaked link, from browser history or OS logs, cannot be used to take over a claimed job, and every token expires within 15 minutes.
 - **Hashing at rest.** Servers store only the SHA-256 of the token, so a database read does not yield usable links. Tokens have at least 128 bits of entropy, so a single unsalted hash is sufficient.
-- **Replay.** A claim nonce is bound to one job and one claim. The settle lease and the state machine make a repeated `POST` either a no-op answered from the job's state or a takeover of a lapsed lease; neither applies a signature twice.
+- **Replay.** A claim nonce is bound to one job and one claim. The settle lease and the state machine make a repeated `POST` either a no-op answered from the job's state or a takeover of a lapsed lease. Neither applies a signature twice.
 - **Rate limiting.** Servers SHOULD rate limit job endpoint requests per client address and answer `429`. Token entropy makes guessing infeasible; the limit protects the server and the signing service.
 - **The PIN.** The PIN never leaves the helper (section 12.3). The server never sees it and cannot ask for it.
-- **Substituted attributes.** The helper validates SignedAttributes before the user confirms the digest and before signing (section 10), so a server cannot get a signature over attributes that bind a different certificate, carry no message digest, or smuggle extra attributes.
-- **Cross-origin redirects and private addresses.** The helper refuses cross-origin redirects (section 4.3) and private, loopback and link-local addresses, including after DNS changes (section 4.2), so a trusted origin cannot steer the helper to another host or into the user's network.
-- **Swapped signer.** Someone with an account at a trusted origin could create a job and get another person to open its link. The helper shows `title` and `signer`, and `expectedCertificateSha256` limits the job to one certificate. Integrators SHOULD set `expectedCertificateSha256` on sign jobs. Where no certificate is known yet, as on enrolment or a first signature, `certificatePolicy` narrows the job to certificates of a class, an issuer or an organization; it does not tie the job to one person.
-- **What enrolment proves.** Certificates are public: anyone can copy one out of a signed PDF. With the proof of section 8.6, a copied certificate no longer enrols, since only the holder of its private key can sign the proof, and a proof is bound to one origin, one job, one claim and one certificate, so it cannot be replayed to another job or site. The proof shows that whoever ran the helper holds the key at that moment; it does not show who they are, and someone lured into opening another account's enrol link still enrols their own certificate in that account. The helper shows the origin, `title` and `signer` before it asks for the PIN so the user can notice that, and integrators should still check the enrolled certificate against the person rather than treat enrolment as identity verification. A server that does not require the proof accepts an enrolment without one, as before.
-- **Enrol proofs and document signatures.** The helper builds the proof's message itself and the server supplies none of its bytes but the claim nonce, whose syntax is fixed (section 8.2). The message starts with `K` (0x4B), and DER SignedAttributes start with 0x31, so a proof is never a valid document signature, and the helper's SignedAttributes validation (section 10) means a sign job's `toSign` can never obtain a proof.
-- **What WYSIWYS guarantees.** The `messageDigest` alone ties the signature to a specific byte sequence but cannot be checked by eye against a document. With document download (section 8.4), the helper confirms for every document that the signature covers every byte of the PDF it downloaded except the signature value, and that those bytes hash to that document's `messageDigest`. It does not render the PDF, so it does not show the user what the document says. A server that controls the origin can still serve a PDF whose content differs from what the page displayed; the guarantee is that the signed bytes are the downloaded bytes. Later incremental updates appended after signing, and PDF features that display content differently in different viewers, are outside the check.
-- **Batches.** The signer approves the documents of a job together, with one PIN entry, after seeing their number and titles; a server could pad a batch with a document the signer would not have signed alone. The cap of 20 documents keeps the list readable, every document is checked as section 8.4 says, and a server that refuses or cannot finish one document hands the integrator none, so a batch is never completed in part.
+- **Substituted attributes.** The helper validates SignedAttributes before the user confirms the digest and before signing (section 10). A server therefore cannot get a signature over attributes that bind a different certificate, carry no message digest, or smuggle extra attributes.
+- **Cross-origin redirects and private addresses.** The helper refuses cross-origin redirects (section 4.3) and private, loopback and link-local addresses, including after DNS changes (section 4.2). A trusted origin therefore cannot steer the helper to another host or into the user's network.
+- **Swapped signer.** Someone with an account at a trusted origin could create a job and get another person to open its link. The helper shows `title` and `signer`, and `expectedCertificateSha256` limits the job to one certificate. Integrators SHOULD set `expectedCertificateSha256` on sign jobs. Where no certificate is known yet, as on enrolment or a first signature, `certificatePolicy` narrows the job to certificates of a class, an issuer or an organization. It does not tie the job to one person.
+- **What enrolment proves.** Certificates are public: anyone can copy one out of a signed PDF. With the proof of section 8.6, a copied certificate no longer enrols, since only the holder of its private key can sign the proof. A proof is bound to one origin, one job, one claim and one certificate, so it cannot be replayed to another job or site. The proof shows that whoever ran the helper holds the key at that moment; it does not show who they are. Someone lured into opening another account's enrol link still enrols their own certificate in that account. The helper shows the origin, `title` and `signer` before it asks for the PIN so the user can notice that. Integrators should still check the enrolled certificate against the person rather than treat enrolment as identity verification. A server that does not require the proof accepts an enrolment without one, as before.
+- **Enrol proofs and document signatures.** The helper builds the proof's message itself and the server supplies none of its bytes but the claim nonce, whose syntax is fixed (section 8.2). The message starts with `K` (0x4B), and DER SignedAttributes start with 0x31, so a proof is never a valid document signature. The helper's SignedAttributes validation (section 10) means a sign job's `toSign` can never obtain a proof.
+- **What WYSIWYS guarantees.** The `messageDigest` alone ties the signature to a specific byte sequence but cannot be checked by eye against a document. With document download (section 8.4), the helper confirms for every document that the signature covers every byte of the PDF it downloaded except the signature value. It also confirms that those bytes hash to that document's `messageDigest`. It does not render the PDF, so it does not show the user what the document says. A server that controls the origin can still serve a PDF whose content differs from what the page displayed; the guarantee is that the signed bytes are the downloaded bytes. Later incremental updates appended after signing, and PDF features that display content differently in different viewers, are outside the check.
+- **Batches.** The signer approves the documents of a job together, with one PIN entry, after seeing their number and titles. A server could pad a batch with a document the signer would not have signed alone. The cap of 20 documents keeps the list readable, and every document is checked as section 8.4 says. A server that refuses or cannot finish one document hands the integrator none, so a batch is never completed in part.
 - **Insecure development origins.** `KEYSEAL_ALLOW_INSECURE_ORIGINS=1` allows plain HTTP to loopback only, never persists trust, and is shown in a banner. It MUST NOT be set on a user's machine outside development and CI.
 - **Driver selection.** Manifests and job responses cannot select PKCS#11 modules (section 6.3), so a server cannot make the helper load a library of its choosing.
 
@@ -596,7 +745,7 @@ HTTP/1.1 200 OK
 
 Job creation and the page's progress endpoint are outside this specification. The KeySeal packages agree on one shape so that `@keyseal/browser` can watch any `@keyseal/server` integration:
 
-- A status response is a JSON object `{ "state": <job state>, "message"?: <string> }`, where `state` is one of the states in section 9 and `message`, present only when `state` is `failed` or `expired`, carries the reason for the user.
+- A status response is a JSON object `{ "state": <job state>, "message"?: <string> }`. `state` is one of the states in section 9. `message`, present only when `state` is `failed` or `expired`, carries the reason for the user.
 - A server-sent events stream, where offered, emits events named `state` whose data is that same JSON object, and ends after a terminal state.
 
 Integrators with an existing status shape map it to this one in `getStatus`.

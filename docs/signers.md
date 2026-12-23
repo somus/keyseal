@@ -27,9 +27,9 @@ Download the file for your computer and follow the steps for it below. Each file
 
 Every file, including the Linux tarballs, is also on the [latest release page](https://github.com/somus/keyseal/releases/latest). None of them need administrator rights, except the Debian package.
 
-### Why your computer warns you
+### Why Windows warns you
 
-KeySeal is new, and its Mac app isn't notarized by Apple and its Windows app isn't signed with a Microsoft-recognised certificate yet. So the first time you open it, macOS or Windows warns that it can't check the app, and you have to allow it once. The steps below show how. The warning is about the missing notarization and signature, not about anything KeySeal does. Both are still to come.
+KeySeal's Windows app isn't signed with a Microsoft-recognised certificate yet. So the first time you open it, Windows warns that it can't check the app, and you have to allow it once. The steps below show how. The warning is about the missing signature, not about anything KeySeal does.
 
 You can check that your download is the one the KeySeal maintainers published. Every release has a file named `SHA256SUMS`, which the maintainers sign, listing each download's SHA-256 fingerprint. Work out your file's fingerprint and look for it in that list:
 
@@ -43,11 +43,9 @@ If the fingerprint isn't in `SHA256SUMS`, don't open the file. The [code signing
 
 1. Open the downloaded `keyseal-macos-universal.dmg`.
 2. Drag KeySeal onto the Applications folder in the window that opens, then eject the KeySeal disk.
-3. Open KeySeal from your Applications folder. macOS says it can't check KeySeal and doesn't open it. Close that message; don't move KeySeal to the Bin (Trash).
-4. Open System Settings, choose **Privacy & Security**, and scroll down to Security. Next to the line about KeySeal, click **Open Anyway**.
-5. macOS asks once more. Click **Open**, and enter your Mac's password if it asks for it.
+3. Open KeySeal from your Applications folder. macOS says KeySeal was downloaded from the internet and asks whether to open it. Click **Open**.
 
-KeySeal opens its settings window. You only need to do this once: from now on, macOS lets KeySeal open whenever a website starts it. Apple's own guide to these steps is [Safely open apps on your Mac](https://support.apple.com/en-us/102445).
+KeySeal opens its settings window. You only need to do this once: from now on, macOS lets KeySeal open whenever a website starts it.
 
 Opening KeySeal from Applications is what tells macOS that KeySeal handles signing links, so do it before you click Sign on the website.
 

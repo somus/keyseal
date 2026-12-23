@@ -25,6 +25,12 @@ lines under the new version with the release date.
 - Screen readers announce each step of a job and a wrong PIN, and say whether
   the technical details are open.
 
+#### Changed
+
+- The Mac app and its disk image are signed with a Developer ID and
+  notarized by Apple, so macOS opens KeySeal without a visit to System
+  Settings.
+
 #### Fixed
 
 - Screen readers read out the document's title, the signer, the certificate,

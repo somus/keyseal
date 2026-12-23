@@ -20,3 +20,4 @@ echo '{"private": true, "type": "module"}' >package.json
 npm install --no-audit --no-fund ./keyseal-server-*.tgz ./keyseal-browser-*.tgz
 cp "$root/scripts/ci/node-smoke.mjs" .
 node node-smoke.mjs
+# A throwaway line: this pull request only shows that a scripts/ci change needs no evidence.
